@@ -25,6 +25,13 @@ CREATE TABLE IF NOT EXISTS vault (
     opened_at INTEGER,
     result TEXT
 );
+CREATE TABLE IF NOT EXISTS blind_markets (
+    id INTEGER PRIMARY KEY,
+    created_at INTEGER NOT NULL,
+    symbol TEXT NOT NULL,
+    interval TEXT NOT NULL,
+    start_ms INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS hypotheses (
     id INTEGER PRIMARY KEY,
     created_at INTEGER NOT NULL,
@@ -130,6 +137,24 @@ class Journal:
                 (_now(), conclusion, hypothesis_id),
             )
             return _hypothesis(db, hypothesis_id)
+
+    def add_blind_market(self, symbol: str, interval: str, start_ms: int) -> int:
+        with self._open() as db:
+            row = db.execute(
+                "INSERT INTO blind_markets (created_at, symbol, interval, start_ms) "
+                "VALUES (?, ?, ?, ?)",
+                (_now(), symbol, interval, start_ms),
+            )
+            return row.lastrowid
+
+    def blind_market(self, number: int) -> dict:
+        with self._open() as db:
+            row = db.execute(
+                "SELECT symbol, interval, start_ms FROM blind_markets WHERE id = ?", (number,)
+            ).fetchone()
+        if row is None:
+            raise UsageError(f"Marché anonyme inconnu : {number}")
+        return dict(zip(("symbol", "interval", "start"), row, strict=True))
 
     def fix_vault(self, start_ms: int) -> int:
         """Fixe le début du coffre une fois pour toutes ; renvoie la date en vigueur."""

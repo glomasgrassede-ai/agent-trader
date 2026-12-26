@@ -14,6 +14,7 @@
   ne l'ouvre jamais de lui-même et ne lit pas les données du coffre par un autre chemin.
 - **Tout essai est inscrit au journal.** Ne pas effacer le journal pour remettre le compteur
   à zéro.
+- **Un résultat qui ne passe pas `luck_check` n'est pas un avantage** (ADR 0007).
 - **« Ne rien faire » est une réponse valable.** Ne pas présenter un résultat non concluant
   comme un gain.
 - **Aucun ordre réel** dans la V1. Aucune clé de plateforme dans le dépôt, les logs ou le
@@ -33,6 +34,7 @@
 - 12 outils au plus. Aucun n'ouvre le coffre, ne renvoie ses prix ou son résultat, ni ne règle
   la graine ou les coûts (ADR 0006).
 - Pas de test sans hypothèse enregistrée avant.
+- La source d'un marché `BLINDnn` n'est donnée par aucun outil (ADR 0008).
 - Une nouvelle règle va dans `lab.py`, jamais seulement dans la Skill ou le serveur.
 
 ## Documentation
@@ -60,6 +62,9 @@ uv run python scripts/bench.py
 - `src/agent_trader/engine.py` : simulation des ordres.
 - `src/agent_trader/strategies.py` : catalogue de stratégies.
 - `src/agent_trader/metrics.py` : mesures et comparaison.
+- `src/agent_trader/analysis.py` : état d'un marché.
+- `src/agent_trader/robustness.py` : chance et critique d'un run.
+- `src/agent_trader/blind.py` : marchés anonymes.
 - `src/agent_trader/journal.py` : journal des essais et coffre.
 - `src/agent_trader/lab.py` : cas d'usage, partagés par la CLI et le serveur MCP.
 - `src/agent_trader/mcp_server.py` : outils des agents, sans calcul ni règle propre.

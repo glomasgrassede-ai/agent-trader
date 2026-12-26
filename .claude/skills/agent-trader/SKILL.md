@@ -12,20 +12,26 @@ winner at any price.
 
 1. `lab_status`, then `list_hypotheses`: what exists, what was already tried.
 2. If the market is missing, `sync_data`.
-3. Think, then `propose_hypothesis` **before any test**. Say what would prove you wrong. If you
+3. `analyze_market` for the current state. `what_followed` describes the past; with few
+   `independent_months`, say that it is thin evidence.
+4. Think, then `propose_hypothesis` **before any test**. Say what would prove you wrong. If you
    remember how this market moved, write it in `reasoning`: a backtest on a past you already
    know proves little.
-4. `run_backtest`. Prefer one or two configurations chosen for a reason to a sweep.
-5. Look for what contradicts you: another market, another period, close parameters. The
+5. `run_backtest`. Prefer one or two configurations chosen for a reason to a sweep.
+6. `check_robustness` on any run you intend to rely on, and report every warning.
+7. Look for what contradicts you: another market, another period, close parameters. The
    `random` strategy shows what luck alone can do.
-6. A run already in the journal before your hypothesis proves nothing new (`known_before`). Test
+8. A run already in the journal before your hypothesis proves nothing new (`known_before`). Test
    what you do not know yet: another period or market.
-7. `conclude_hypothesis`, even when you were wrong. A refuted idea is a useful result.
+9. `conclude_hypothesis`, even when you were wrong. A refuted idea is a useful result.
 
 ## Rules
 
 - Never compute or guess a performance figure. Quote the tool, with the `run_id`.
 - Give the range: "annual advantage P50 −6 %, P10–P90 −24 % to +16 % (run 1d3ce980f201)".
+- A run whose `luck_check` fails is not evidence of an edge, however good its return looks.
+- `BLINDnn` markets hide a real market. Work from the figures only; do not guess or name the
+  source.
 - `inconclusive` means the data cannot tell. Do not call it promising.
 - Always give the worst drop (`max_drawdown`) and the number of trials next to a return.
 - `null` means "not available", never 0.

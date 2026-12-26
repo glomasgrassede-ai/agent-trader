@@ -19,6 +19,8 @@ VERDICTS = {
     "inconclusive": "écart non concluant avec « acheter et garder »",
 }
 MISSING = "non disponible"
+TRENDS = {"up": "hausse", "down": "baisse", "mixed": "indécise"}
+LEVELS = {"low": "faible", "normal": "normale", "high": "forte"}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -69,6 +71,25 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--from", dest="start", type=_date, help="AAAA-MM-JJ, inclus")
     command.add_argument("--to", dest="end", type=_date, help="AAAA-MM-JJ, exclu")
     command.set_defaults(run=_backtest)
+
+    command = commands.add_parser("analyze", help="état du marché avant le coffre")
+    command.add_argument("symbol", type=str.upper)
+    command.add_argument("--interval", choices=INTERVAL_MS, default="1d")
+    command.add_argument("--to", dest="end", type=_date, help="AAAA-MM-JJ, exclu")
+    command.set_defaults(run=_analyze)
+
+    command = commands.add_parser("robustness", help="critique un run")
+    command.add_argument("run_id")
+    command.set_defaults(run=_robustness)
+
+    blind = commands.add_parser("blind", help="marchés anonymes pour tester un agent")
+    blind_commands = blind.add_subparsers(required=True, metavar="action")
+    command = blind_commands.add_parser("create", help="cache un extrait d'un vrai marché")
+    command.add_argument("--interval", choices=INTERVAL_MS, default="1d")
+    command.set_defaults(run=_blind_create)
+    command = blind_commands.add_parser("reveal", help="montre le marché caché")
+    command.add_argument("name", type=str.upper)
+    command.set_defaults(run=_blind_reveal)
 
     runs = commands.add_parser("runs", help="journal des essais")
     runs_commands = runs.add_subparsers(required=True, metavar="action")
@@ -188,6 +209,92 @@ def _backtest(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
     return payload, _report(payload)
 
 
+def _analyze(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    data = lab.analyze(args.symbol, args.interval, args.end)
+    lines = [
+        f"{data['symbol']} {data['interval']}, au {_day(data['as_of'])}, prix {data['close']:g}",
+        f"Tendance : {TRENDS[data['trend']]} "
+        f"({_percent(data['distance_to_200d_average'])} par rapport à la moyenne de 200 jours)",
+        f"Volatilité sur 30 jours : {_share(data['volatility_30d'])}, "
+        f"{LEVELS[data['volatility_level']]} pour ce marché",
+        f"Baisse depuis le sommet : {_percent(data['drawdown_from_peak'])}, "
+        f"il y a {data['days_since_peak']:.0f} jours",
+        "",
+        "Rendement des 30 jours suivants, dans le passé (P50, P10 à P90) :",
+    ]
+    for key, label in (("same_trend", "même tendance"), ("any_time", "toutes périodes")):
+        past = data["what_followed"][key]
+        lines.append(
+            f"  {label:<16} {_percent(past['p50'])}, {_percent(past['p10'])} à "
+            f"{_percent(past['p90'])} ({past['independent_months']} mois indépendants)"
+            if past
+            else f"  {label:<16} {MISSING}"
+        )
+    lines.append("Description du passé, pas une prévision.")
+    return data, "\n".join(lines)
+
+
+def _robustness(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    data = lab.robustness(args.run_id)
+    if data["luck_check"] is None:
+        return data, f"Critique {MISSING} : moins de 180 jours."
+    ahead = sum(row["strategy_return"] > row["benchmark_return"] for row in data["periods"])
+    lines = [
+        f"Run {data['run_id']}, avance annuelle P50 {_percent(data['advantage_p50'])}",
+        _luck(data["luck_check"]),
+        f"Périodes en avance : {ahead} sur {len(data['periods'])}",
+    ]
+    if around := data["neighbours"]:
+        lines.append(
+            f"Réglages voisins ({around['count']}) : avance P50 médiane "
+            f"{_percent(around['advantage_p50_median'])}, de "
+            f"{_percent(around['advantage_p50_min'])} à {_percent(around['advantage_p50_max'])}"
+        )
+    lines += [
+        f"Coûts x{row['multiplier']} : avance P50 {_percent(row['advantage_p50'])}"
+        for row in data["costs"]
+    ]
+    lines += ["", "Pires baisses du marché (marché, stratégie) :"]
+    lines += [
+        f"  {_day(row['start'])} au {_day(row['end'])} : {_percent(row['benchmark_return'])}, "
+        f"{_percent(row['strategy_return'])}"
+        for row in data["worst_market_drops"]
+    ]
+    lines += ["", "Risque simulé sur un an, selon la part du capital engagée :"]
+    lines += [
+        f"  {_share(row['exposure']):>7} : P10 {_percent(row['return']['p10'])}, "
+        f"probabilité de perte {_share(row['probability_of_loss'])}, de baisse de 50 % "
+        f"{_share(row['probability_of_50pct_drop'])}"
+        for row in data["one_year_risk"]["strategy"]
+    ]
+    lines += ["", *(f"Alerte : {item['text']}" for item in data["warnings"])]
+    return data, "\n".join(lines).rstrip()
+
+
+def _luck(luck: dict) -> str:
+    state = "passe" if luck["passes"] else "ne passe pas"
+    return (
+        f"Hasard : p = {luck['p_value']:.3f}, corrigé pour {luck['trials']} essais "
+        f"{luck['adjusted_p_value']:.3f} ; {state} la limite de {luck['limit']:.2f}"
+    )
+
+
+def _blind_create(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    name = lab.create_blind(args.interval)
+    return {"name": name}, (
+        f"Marché {name} créé en {args.interval}. Donnez ce nom à l'agent, puis, une fois son "
+        f"hypothèse conclue : trader blind reveal {name}"
+    )
+
+
+def _blind_reveal(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    data = lab.reveal_blind(args.name)
+    return data, (
+        f"{data['name']} : {data['symbol']} {data['interval']}, "
+        f"du {_day(data['start'])} au {_day(data['end'])}"
+    )
+
+
 def _runs(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
     runs = lab.journal.runs()
     lines = [f"{lab.journal.trial_count()} configurations essayées, {len(runs)} runs"]
@@ -276,6 +383,8 @@ def _report(run: dict) -> str:
         ]
     else:
         lines.append(f"Avance annuelle : {MISSING} (moins de 180 jours)")
+    if run.get("luck_check"):
+        lines.append(_luck(run["luck_check"]))
     if "trials" in run:
         lines.append(
             f"Configurations essayées : {run['trials']} "

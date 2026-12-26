@@ -57,7 +57,7 @@ def tools(lab):
 
 def test_catalog_is_short_and_cannot_open_the_vault(lab):
     catalog = tools(lab)
-    assert len(catalog) <= 12
+    assert len(catalog) == 12
     assert not [tool.name for tool in catalog if "vault" in tool.name]
     backtest = next(tool for tool in catalog if tool.name == "run_backtest")
     arguments = set(backtest.input_schema["properties"])
