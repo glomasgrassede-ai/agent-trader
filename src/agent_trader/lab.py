@@ -5,21 +5,32 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import numpy as np
 
-from . import ENGINE_VERSION
+from . import ENGINE_VERSION, blind
+from .analysis import market_state
 from .data import quality, sources
 from .data.store import CandleStore
-from .engine import Costs, run_backtest
+from .engine import Backtest, Costs, run_backtest
 from .errors import DataError, RefusedError, UsageError
 from .journal import Journal
 from .metrics import VERDICTS, compare, summarize
 from .model import DAY_MS, Candles, Instrument
-from .strategies import BuyAndHold, resolve
+from .robustness import (
+    WARNINGS,
+    by_period,
+    luck_check,
+    neighbours,
+    one_year_risk,
+    warnings,
+    worst_drops,
+)
+from .strategies import BuyAndHold, Strategy, resolve
 
 VAULT_DAYS = 365
 OUTCOMES = ("supported", "refuted", "inconclusive")
@@ -59,6 +70,8 @@ class Lab:
         self.journal = Journal(self.home / "journal.sqlite")
 
     def sync(self, symbol: str, interval: str) -> dict:
+        if blind.is_blind(symbol):
+            raise RefusedError("Un marché anonyme ne se synchronise pas.")
         added = self.store.sync(symbol, interval, self.fetch)
         candles, _ = self.store.load(symbol, interval)
         last_day = (int(candles.open_time[-1]) + candles.step_ms) // DAY_MS * DAY_MS
@@ -97,6 +110,37 @@ class Lab:
         visible = candles.before(vault_start if end is None else min(end, vault_start))
         return visible.slice(max(0, len(visible) - limit), len(visible))
 
+    def analyze(self, symbol: str, interval: str, end: int | None = None) -> dict:
+        """Décrit le marché avant `end`, au plus tard à la veille du coffre."""
+        candles = self.visible_candles(symbol, interval, end, limit=sys.maxsize)
+        return {"symbol": symbol, "interval": interval, **market_state(candles)}
+
+    def create_blind(self, interval: str, rng: np.random.Generator | None = None) -> str:
+        """Cache un extrait d'un vrai marché, choisi au hasard, sous un nom neutre."""
+        rng = rng or np.random.default_rng()
+        symbols = [
+            symbol
+            for symbol, available in self.store.available()
+            if available == interval and not blind.is_blind(symbol)
+        ]
+        if not symbols:
+            raise DataError(f"Aucun marché réel en {interval}. Lancez d'abord : trader data sync")
+        source = symbols[int(rng.integers(len(symbols)))]
+        candles = self.visible_candles(source, interval, None, limit=sys.maxsize)
+        hidden, instrument, start = blind.anonymize(candles, blind.PREFIX, rng)
+        name = f"{blind.PREFIX}{self.journal.add_blind_market(source, interval, start):02d}"
+        self.store.save(replace(hidden, symbol=name), replace(instrument, symbol=name))
+        return name
+
+    def reveal_blind(self, name: str) -> dict:
+        number = name.removeprefix(blind.PREFIX)
+        if not blind.is_blind(name) or not number.isdigit():
+            raise UsageError(f"Nom attendu : {blind.PREFIX}01, reçu : {name}")
+        source = self.journal.blind_market(int(number))
+        candles, _ = self.store.load(name, source["interval"])
+        length = int(candles.open_time[-1] - candles.open_time[0]) + candles.step_ms
+        return {"name": name, **source, "end": source["start"] + length}
+
     def propose(
         self, statement: str, expected: str, confidence: float, reasoning: str, refuted_if: str
     ) -> dict:
@@ -116,7 +160,86 @@ class Lab:
         if outcome not in OUTCOMES:
             raise UsageError(f"outcome doit être l'un de : {', '.join(OUTCOMES)}")
         _check_text("explanation", explanation)
+        hypothesis = self.journal.hypothesis(hypothesis_id)
+        if outcome == "supported" and hypothesis["expected"] == "above":
+            self._require_more_than_luck(hypothesis)
         return self.journal.conclude(hypothesis_id, outcome, explanation)
+
+    def _require_more_than_luck(self, hypothesis: dict) -> None:
+        trials = self.journal.trial_count()
+        fresh = [
+            self.journal.run(run["run_id"])["comparison"]
+            for run in hypothesis["runs"]
+            if run["verdict"] == "above" and not run["known_before"]
+        ]
+        if fresh and not any(luck_check(comparison, trials)["passes"] for comparison in fresh):
+            raise RefusedError(
+                f"Avec {trials} essais dans ce labo, ce résultat peut venir du hasard. "
+                "Concluez par inconclusive."
+            )
+
+    def robustness(self, run_id: str) -> dict:
+        """Critique un run du journal. Les réglages voisins sont résumés, jamais détaillés :
+        les montrer un par un reviendrait à offrir des essais non comptés."""
+        run = self.journal.run(run_id)
+        candles, _ = self.store.load(run["symbol"], run["interval"])
+        candles = candles.before(run["end"])
+        if run["engine_version"] != ENGINE_VERSION:
+            raise UsageError("Run d'une ancienne version du moteur : relancez d'abord ce test.")
+        if candles.fingerprint() != run["data_fingerprint"]:
+            raise DataError("Les données de ce run ont changé : relancez d'abord ce test.")
+        instrument, costs = Instrument(**run["instrument"]), Costs(**run["costs"])
+        first = int(np.searchsorted(candles.open_time, run["start"]))
+
+        def simulate(strategy: Strategy, multiplier: float = 1) -> Backtest:
+            scaled = Costs(*(value * multiplier for value in vars(costs).values()))
+            return run_backtest(candles, strategy, instrument, scaled, run["capital"], first)
+
+        def advantage(
+            params: Mapping[str, float], reference: Backtest, multiplier=1
+        ) -> dict | None:
+            strategy, _ = resolve(run["strategy"], params)
+            return compare(simulate(strategy, multiplier), reference, run["seed"])
+
+        strategy, params = resolve(run["strategy"], run["params"])
+        result, benchmark = simulate(strategy), simulate(BuyAndHold())
+        comparison = compare(result, benchmark, run["seed"])
+        luck = luck_check(comparison, self.journal.trial_count())
+        periods = by_period(result, benchmark)
+        around, by_cost = [], []
+        if comparison:
+            around = [
+                advantage(item, benchmark)["annual_advantage"]["p50"]
+                for item in neighbours(run["strategy"], params)
+            ]
+            for multiplier in (2, 3):
+                reference = simulate(BuyAndHold(), multiplier)
+                scaled = advantage(params, reference, multiplier)["annual_advantage"]["p50"]
+                by_cost.append({"multiplier": multiplier, "advantage_p50": scaled})
+        codes = warnings(
+            comparison, luck, periods, around, by_cost[0]["advantage_p50"] if by_cost else None
+        )
+        return {
+            "run_id": run_id,
+            "advantage_p50": comparison and comparison["annual_advantage"]["p50"],
+            "luck_check": luck,
+            "periods": periods,
+            "neighbours": {
+                "count": len(around),
+                "advantage_p50_min": min(around),
+                "advantage_p50_median": float(np.median(around)),
+                "advantage_p50_max": max(around),
+            }
+            if around
+            else None,
+            "costs": by_cost,
+            "worst_market_drops": worst_drops(result, benchmark),
+            "one_year_risk": {
+                "strategy": one_year_risk(result, run["seed"]),
+                "benchmark": one_year_risk(benchmark, run["seed"]),
+            },
+            "warnings": [{"code": code, "text": WARNINGS[code]} for code in codes],
+        }
 
     def backtest(self, request: Request, hypothesis_id: int | None = None) -> dict:
         """Teste hors du coffre et inscrit l'essai au journal."""
@@ -134,7 +257,9 @@ class Lab:
         keys = ("strategy", "params", "symbol", "interval", "start", "end")
         config = [result[key] for key in keys]
         self.journal.record(json.dumps(config, sort_keys=True), result, hypothesis_id)
-        return {**result, "trials": self.journal.trial_count()}
+        trials = self.journal.trial_count()
+        luck = luck_check(result["comparison"], trials)
+        return {**result, "trials": trials, "luck_check": luck}
 
     def open_vault(self, request: Request) -> dict:
         """Juge une seule stratégie, une seule fois, sur la période gardée secrète."""

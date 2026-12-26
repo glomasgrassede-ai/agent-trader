@@ -32,6 +32,9 @@ that a tool did not return, and cite its run_id.
 Order: lab_status, then propose_hypothesis BEFORE any test, run_backtest, conclude_hypothesis.
 The verdict compares with buy and hold. "inconclusive" means the data cannot tell: say so. \
 Each new configuration is counted as a trial, and more trials make a lucky result more likely.
+Before trusting a run, call check_robustness and report its warnings.
+BLINDnn markets are real markets with name, dates and price level hidden: never try to identify \
+them. They are the fairest test, because your memory cannot help.
 Recent prices are locked in a vault that only the user can open. Do not look for them elsewhere.
 "Do nothing" is a valid conclusion. Nothing here is financial advice."""
 
@@ -108,6 +111,17 @@ def build(lab: Lab) -> MCPServer:
             "rows": [[_time(row[0]), *(_round(value) for value in row[1:])] for row in rows],
         }
 
+    @tool(READ)
+    def analyze_market(
+        symbol: Symbol, interval: Interval = "1d", end: Day = None
+    ) -> dict[str, Any]:
+        """Trend, volatility, drawdown before `end`, and what followed similar states.
+
+        Descriptive, not a forecast. `independent_months` is the honest sample size.
+        """
+        state = lab.analyze(symbol.upper(), interval, _ms(end))
+        return _round({**state, "as_of": _day(state["as_of"])})
+
     @tool(WRITE)
     def propose_hypothesis(
         statement: Annotated[str, Field(description="What you believe, in one sentence")],
@@ -147,13 +161,30 @@ def build(lab: Lab) -> MCPServer:
         )
         return _run(lab.backtest(request, hypothesis_id))
 
+    @tool(READ)
+    def check_robustness(run_id: str) -> dict[str, Any]:
+        """Challenge a run: luck, sub-periods, nearby settings, higher costs, crashes, 1-year risk.
+
+        An hourly run can take 10 to 30 seconds.
+        """
+        report = lab.robustness(run_id)
+        for key in ("periods", "worst_market_drops"):
+            report[key] = [
+                {**row, "start": _day(row["start"]), "end": _day(row["end"])} for row in report[key]
+            ]
+        return _round(report)
+
     @tool(WRITE)
     def conclude_hypothesis(
         hypothesis_id: int,
         outcome: Outcome,
         explanation: Annotated[str, Field(description="What the runs show, and their limits")],
     ) -> dict[str, Any]:
-        """Close a hypothesis for good. "supported" needs a run with the expected verdict."""
+        """Close a hypothesis for good.
+
+        "supported" needs a new run with the expected verdict; for "above", it must also pass
+        luck_check, which gets stricter with every trial.
+        """
         return _hypothesis(lab.conclude(hypothesis_id, outcome, explanation))
 
     @tool(READ)
@@ -212,6 +243,8 @@ def _round(value: object) -> object:
     """Six chiffres significatifs : assez pour citer, moins de contexte pour l'agent."""
     if isinstance(value, dict):
         return {key: _round(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_round(item) for item in value]
     if isinstance(value, float):
         return float(f"{value:.6g}")
     return value

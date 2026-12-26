@@ -24,6 +24,15 @@
 
 Mémoire maximale : 53 Mo.
 
+## Critique d'un run
+
+Mesure du 2026-12-26 sur données réelles, `sma_cross`, moteur 0.2.0, une seule exécution :
+
+| Mesure | Durée | Plafond |
+|---|---|---|
+| `check_robustness`, 1 jour | 0,5 s | 3 s |
+| `check_robustness`, 1 h | 7,3 s | 30 s |
+
 ## Réseau
 
 Une seule mesure, sur la connexion de l'utilisateur, très variable :

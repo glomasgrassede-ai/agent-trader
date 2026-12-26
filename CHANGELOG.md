@@ -3,6 +3,20 @@
 Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le
 versionnage sémantique.
 
+## [0.3.0] — 2026-12-26
+
+### Ajouté
+
+- **Outils d'analyse, phase 06** : `trader analyze`, `trader robustness`, et les outils MCP
+  `analyze_market` et `check_robustness`.
+- Correction de la chance selon le nombre d'essais, exigée pour confirmer un avantage (ADR 0007).
+- Marchés anonymes : `trader blind create` et `reveal` (ADR 0008).
+- Tests automatiques sur GitHub.
+
+### Modifié
+
+- Moteur `0.2.0` : les comparaisons donnent `p_value`. Aucun chiffre existant ne change.
+
 ## [0.2.0] — 2026-12-26
 
 ### Ajouté

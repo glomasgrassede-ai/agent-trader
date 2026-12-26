@@ -6,6 +6,7 @@
 
 ## Livrables prévus
 
+- [ ] Accès au marché d'aujourd'hui **sans** affaiblir le coffre (question ouverte en phase 06).
 - [ ] Guide de rôle : analyste, puis contradicteur qui cherche les failles.
 - [ ] Rapport : scénarios, P10/P50/P90, risques, arguments contre, confiance, « ne rien faire ».
 - [ ] Contrôle automatique : tout chiffre du rapport existe dans un run cité.

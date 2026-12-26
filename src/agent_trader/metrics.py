@@ -49,6 +49,24 @@ def summarize(result: Backtest) -> dict[str, float | int | None]:
     }
 
 
+def _p_value(block_sums: np.ndarray, blocks: int) -> float:
+    """Chance d'une avance au moins aussi forte si l'avantage réel était nul.
+
+    L'écart-type du bootstrap se calcule exactement ; la loi de Student à `blocks - 1` degrés
+    évite d'être trop optimiste sur les cas rares, ceux que trie la correction des essais.
+    """
+    deviation = float(block_sums.std()) / math.sqrt(blocks)
+    mean = float(block_sums.mean())
+    if deviation < 1e-12:
+        return 0.0 if mean > 1e-12 else 1.0
+    freedom = blocks - 1
+    angle = math.atan(mean / deviation / math.sqrt(freedom))
+    grid = np.linspace(angle, math.pi / 2, 4001)
+    scale = math.exp(math.lgamma((freedom + 1) / 2) - math.lgamma(freedom / 2))
+    density = np.cos(grid) ** (freedom - 1) * scale / math.sqrt(math.pi)
+    return float(np.clip(np.trapezoid(density, grid), 0, 1))
+
+
 def compare(result: Backtest, benchmark: Backtest, seed: int) -> dict[str, object] | None:
     """Avance annuelle sur la référence, par bootstrap circulaire de blocs appariés."""
     advantage = daily_log_returns(result) - daily_log_returns(benchmark)
@@ -69,6 +87,7 @@ def compare(result: Backtest, benchmark: Backtest, seed: int) -> dict[str, objec
     else:
         verdict = "inconclusive"
     return {
+        "p_value": _p_value(block_sums, blocks),
         "annual_advantage": {"p10": p10, "p50": p50, "p90": p90},
         "share_above_benchmark": float((yearly > 0).mean()),
         "verdict": verdict,

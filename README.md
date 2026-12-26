@@ -4,8 +4,8 @@ Laboratoire local où un agent IA peut analyser un marché, tester des stratégi
 apprendre de ses résultats, **avec de l'argent fictif**. Le moteur calcule, l'agent
 raisonne : aucun chiffre ne vient d'un modèle de langage.
 
-> **Statut** : version `0.2.0`. Données, moteur, évaluation et accès des agents sont
-> construits. L'analyse avancée, le rapport et le paper trading restent à faire. Suivi :
+> **Statut** : version `0.3.0`. Données, moteur, évaluation, accès des agents et outils
+> d'analyse sont construits. Le rapport et le paper trading restent à faire. Suivi :
 > [`docs/V1/README.md`](docs/V1/README.md).
 
 Ceci n'est pas un conseil en investissement. Un bon résultat passé ne garantit rien.
@@ -18,6 +18,10 @@ Ceci n'est pas un conseil en investissement. Un bon résultat passé ne garantit
   exécutée à l'ouverture de la suivante, avec frais, spread, slippage et ordre minimum.
 - **Comparaison systématique** à « acheter et garder », avec une fourchette P10/P50/P90.
 - **Journal des essais** : le labo compte les configurations testées.
+- **Correction de la chance** : plus il y a d'essais, plus un résultat doit être fort pour compter.
+- **Critique d'un run** : périodes, réglages voisins, coûts doublés, krachs, risque sur un an.
+- **Marchés anonymes** : de vrais mouvements sans nom ni date, pour tester une IA qui connaît déjà
+  l'histoire du Bitcoin.
 - **Coffre** : les 365 derniers jours connus au départ sont cachés et ne servent qu'une fois.
 - **Reproductible** : mêmes entrées, mêmes chiffres, même identifiant de run.
 
@@ -39,6 +43,9 @@ uv run trader backtest BTCUSDT --strategy sma_cross --set fast=20 --set slow=100
 | `trader data check BTCUSDT` | Compare les clôtures quotidiennes à Kraken |
 | `trader strategies` | Stratégies disponibles et paramètres |
 | `trader backtest …` | Teste une stratégie hors du coffre |
+| `trader robustness <id>` | Critique un run |
+| `trader analyze BTCUSDT` | Tendance, volatilité, baisse en cours, avant le coffre |
+| `trader blind create`, `trader blind reveal BLIND01` | Crée un marché anonyme, puis le dévoile |
 | `trader runs list`, `trader runs show <id>` | Journal des essais |
 | `trader vault status` | État du coffre |
 | `trader hypotheses` | Hypothèses des agents et leurs conclusions |
@@ -78,6 +85,9 @@ fourchette le dit : aucun écart n'est concluant.
 - **Avance annuelle** : écart avec « acheter et garder ». Si P10 est négatif et P90 positif,
   les données ne permettent pas de conclure.
 - **Configurations essayées** : plus il y en a, plus un bon résultat peut venir du hasard.
+- **Hasard** : probabilité d'un résultat aussi bon sans avantage réel, corrigée du nombre
+  d'essais. Au-dessus de 0,10, le résultat ne compte pas. Le meilleur de 100 tirages au hasard
+  finit à 761 $ sur ce même marché ; le labo le rejette.
 - **Ordres refusés** : montant sous le minimum de la plateforme (5 $). Avec 10 $, une
   position tombée sous 5 $ ne peut plus être vendue.
 

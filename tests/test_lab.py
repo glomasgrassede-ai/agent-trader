@@ -124,8 +124,14 @@ def test_cli_json_and_text(trader, monkeypatch):
     assert code == 0
     assert "Avance annuelle" in out
     assert payload["run_id"] in out
+    assert "Hasard" in out
     assert json.loads(trader(*argv, "--json")[1]) == payload
-    for command in (("runs", "list"), ("runs", "show", payload["run_id"]), ("strategies",)):
+    for command in (
+        ("runs", "list"),
+        ("runs", "show", payload["run_id"]),
+        ("strategies",),
+        ("robustness", payload["run_id"]),
+    ):
         assert trader(*command)[0] == 0
     for command in (("vault", "status"), ("data", "show", "BTCUSDT")):
         assert trader(*command)[0] == 0
