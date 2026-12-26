@@ -1,0 +1,234 @@
+"""Serveur MCP en stdio (ADR 0006). Il traduit et met en forme ; `lab.py` décide et calcule.
+
+Aucun outil n'ouvre le coffre, ne lit ses prix, ni ne modifie les coûts ou la graine.
+"""
+
+from __future__ import annotations
+
+import functools
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Annotated, Any, Literal
+
+from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
+from pydantic import Field
+
+from . import ENGINE_VERSION
+from .errors import LabError
+from .lab import Lab, Request
+from .strategies import STRATEGIES
+
+Interval = Literal["1h", "4h", "1d"]
+Verdict = Literal["above", "below", "inconclusive"]
+Outcome = Literal["supported", "refuted", "inconclusive"]
+Symbol = Annotated[str, Field(description="Spot market, e.g. BTCUSDT")]
+Day = Annotated[str | None, Field(description="YYYY-MM-DD, UTC")]
+
+INSTRUCTIONS = """\
+Paper-trading research lab. The engine computes, you reason: never state a performance figure \
+that a tool did not return, and cite its run_id.
+Order: lab_status, then propose_hypothesis BEFORE any test, run_backtest, conclude_hypothesis.
+The verdict compares with buy and hold. "inconclusive" means the data cannot tell: say so. \
+Each new configuration is counted as a trial, and more trials make a lucky result more likely.
+Recent prices are locked in a vault that only the user can open. Do not look for them elsewhere.
+"Do nothing" is a valid conclusion. Nothing here is financial advice."""
+
+READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
+NETWORK = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=True
+)
+
+
+def build(lab: Lab) -> MCPServer:
+    server = MCPServer("agent-trader", instructions=INSTRUCTIONS, version=ENGINE_VERSION)
+
+    def tool(annotations: ToolAnnotations) -> Callable:
+        def register(function: Callable) -> Callable:
+            @functools.wraps(function)
+            def call(*args, **kwargs):
+                try:
+                    return function(*args, **kwargs)
+                except LabError as error:
+                    raise ToolError(str(error)) from error
+
+            server.tool(annotations=annotations)(call)
+            return function
+
+        return register
+
+    @tool(READ)
+    def lab_status() -> dict[str, Any]:
+        """Local markets, vault start date, number of trials so far. Call this first."""
+        vault = lab.journal.vault()
+        return {
+            "engine_version": ENGINE_VERSION,
+            "markets": [_market(market) for market in lab.markets()],
+            "vault": vault
+            and {"starts": _day(vault["start"]), "opened_by_user": vault["opened_at"] is not None},
+            "trials": lab.journal.trial_count(),
+        }
+
+    @tool(NETWORK)
+    def sync_data(symbol: Symbol, interval: Interval = "1d") -> dict[str, Any]:
+        """Download or update candles from Binance. The first 1h sync can take minutes."""
+        payload = lab.sync(symbol.upper(), interval)
+        return {"added": payload["added"], **_market(payload)}
+
+    @tool(READ)
+    def list_strategies() -> list[dict[str, Any]]:
+        """Available strategies with parameter defaults and bounds."""
+        return [
+            {
+                "name": spec.name,
+                "description": spec.description,
+                "params": {
+                    param.name: {"default": param.default, "min": param.low, "max": param.high}
+                    for param in spec.params
+                },
+            }
+            for spec in STRATEGIES.values()
+        ]
+
+    @tool(READ)
+    def get_candles(
+        symbol: Symbol,
+        interval: Interval = "1d",
+        end: Day = None,
+        limit: Annotated[int, Field(ge=1, le=200)] = 30,
+    ) -> dict[str, Any]:
+        """Latest candles before `end`, never inside the vault."""
+        candles = lab.visible_candles(symbol.upper(), interval, _ms(end), limit)
+        columns = (candles.open, candles.high, candles.low, candles.close, candles.volume)
+        rows = zip(candles.open_time, *columns, strict=True)
+        return {
+            "columns": ["open_time", "open", "high", "low", "close", "volume"],
+            "rows": [[_time(row[0]), *(_round(value) for value in row[1:])] for row in rows],
+        }
+
+    @tool(WRITE)
+    def propose_hypothesis(
+        statement: Annotated[str, Field(description="What you believe, in one sentence")],
+        expected: Annotated[
+            Verdict, Field(description="Expected verdict of the tests against buy and hold")
+        ],
+        confidence: Annotated[float, Field(ge=0, le=1, description="Probability you are right")],
+        reasoning: Annotated[str, Field(description="Why, including what you already know")],
+        refuted_if: Annotated[str, Field(description="Result that would prove you wrong")],
+    ) -> dict[str, Any]:
+        """Record a hypothesis before testing it. It cannot be edited afterwards."""
+        return _hypothesis(lab.propose(statement, expected, confidence, reasoning, refuted_if))
+
+    @tool(WRITE)
+    def run_backtest(
+        hypothesis_id: int,
+        symbol: Symbol,
+        strategy: Annotated[str, Field(description="Name from list_strategies")],
+        params: dict[str, float] | None = None,
+        interval: Interval = "1d",
+        capital: Annotated[float, Field(gt=0)] = 10.0,
+        start: Day = None,
+        end: Day = None,
+    ) -> dict[str, Any]:
+        """Test a strategy for an open hypothesis, costs included, against buy and hold.
+
+        Annual advantage is given as P10/P50/P90. Fractions: 0.05 means 5 %.
+        """
+        request = Request(
+            symbol.upper(),
+            strategy,
+            params or {},
+            interval,
+            capital,
+            start=_ms(start),
+            end=_ms(end),
+        )
+        return _run(lab.backtest(request, hypothesis_id))
+
+    @tool(WRITE)
+    def conclude_hypothesis(
+        hypothesis_id: int,
+        outcome: Outcome,
+        explanation: Annotated[str, Field(description="What the runs show, and their limits")],
+    ) -> dict[str, Any]:
+        """Close a hypothesis for good. "supported" needs a run with the expected verdict."""
+        return _hypothesis(lab.conclude(hypothesis_id, outcome, explanation))
+
+    @tool(READ)
+    def list_hypotheses(limit: Annotated[int, Field(ge=1, le=50)] = 10) -> list[dict[str, Any]]:
+        """Past hypotheses, newest first. Read them before proposing a similar one."""
+        return [_hypothesis(item) for item in lab.journal.hypotheses()[:limit]]
+
+    @tool(READ)
+    def list_runs(limit: Annotated[int, Field(ge=1, le=100)] = 20) -> list[dict[str, Any]]:
+        """Past runs, newest first, in short form."""
+        return [
+            {
+                **{key: run[key] for key in ("run_id", "symbol", "interval", "strategy", "params")},
+                "period": [_day(run["start"]), _day(run["end"])],
+                "total_return": _round(run["result"]["total_return"]),
+                "verdict": run["comparison"] and run["comparison"]["verdict"],
+            }
+            for run in lab.journal.runs()[:limit]
+        ]
+
+    @tool(READ)
+    def get_run(run_id: str) -> dict[str, Any]:
+        """One run in full: inputs, result, benchmark, comparison."""
+        return _run(lab.journal.run(run_id))
+
+    return server
+
+
+def serve(lab: Lab) -> None:
+    build(lab).run(transport="stdio")
+
+
+def _run(run: dict) -> dict[str, Any]:
+    return _round({**run, "start": _day(run["start"]), "end": _day(run["end"])})
+
+
+def _hypothesis(item: dict) -> dict[str, Any]:
+    concluded = item["concluded_at"]
+    return {
+        **item,
+        "created_at": _time(item["created_at"]),
+        "concluded_at": concluded and _time(concluded),
+    }
+
+
+def _market(market: dict) -> dict[str, Any]:
+    keys = ("symbol", "interval", "candles", "gaps", "missing_candles", "min_notional")
+    return {
+        **{key: market[key] for key in keys},
+        "start": _day(market["start"]),
+        "end": _day(market["end"]),
+    }
+
+
+def _round(value: object) -> object:
+    """Six chiffres significatifs : assez pour citer, moins de contexte pour l'agent."""
+    if isinstance(value, dict):
+        return {key: _round(item) for key, item in value.items()}
+    if isinstance(value, float):
+        return float(f"{value:.6g}")
+    return value
+
+
+def _ms(day: str | None) -> int | None:
+    if day is None:
+        return None
+    try:
+        return int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=UTC).timestamp() * 1000)
+    except ValueError:
+        raise ToolError(f"Date invalide : {day} (AAAA-MM-JJ)") from None
+
+
+def _day(ms: int) -> str:
+    return _time(ms)[:10]
+
+
+def _time(ms: int) -> str:
+    return datetime.fromtimestamp(int(ms) / 1000, UTC).strftime("%Y-%m-%dT%H:%MZ")

@@ -12,8 +12,9 @@ travailler comme un analyste, avec des chiffres vérifiables et de l'argent fict
 Décisions : [ADR 0001](../adr/0001-moteur-calcule-agent-raisonne.md) (moteur),
 [ADR 0002](../adr/0002-decision-cloture-execution-ouverture.md) (pas de vue sur le futur),
 [ADR 0003](../adr/0003-couts-et-regles-ordre.md) (coûts),
-[ADR 0004](../adr/0004-juger-sans-se-mentir.md) (évaluation) et
-[ADR 0005](../adr/0005-donnees-de-marche.md) (données).
+[ADR 0004](../adr/0004-juger-sans-se-mentir.md) (évaluation),
+[ADR 0005](../adr/0005-donnees-de-marche.md) (données) et
+[ADR 0006](../adr/0006-acces-des-agents.md) (agents).
 
 ## Par où commencer
 
@@ -29,7 +30,7 @@ Décisions : [ADR 0001](../adr/0001-moteur-calcule-agent-raisonne.md) (moteur),
 | [02 — Données de marché](02-donnees-de-marche/README.md) | **terminée** (2026-12-26) | `trader data`, Binance et Kraken |
 | [03 — Moteur de backtest](03-moteur-de-backtest/README.md) | **terminée** (2026-12-26) | `engine.py`, 5 stratégies |
 | [04 — Évaluation honnête](04-evaluation-honnete/README.md) | **terminée** (2026-12-26), jalon A atteint | Comparaison, journal, coffre |
-| [05 — Accès des agents](05-acces-des-agents/README.md) | à faire | Serveur MCP, Skill |
+| [05 — Accès des agents](05-acces-des-agents/README.md) | **terminée** (2026-12-26), jalon B atteint avec Claude Code | Serveur MCP de 10 outils, hypothèses, Skill |
 | [06 — Outils d'analyse](06-outils-d-analyse/README.md) | à faire | Régimes, risque, stress tests |
 | [07 — Analyste et rapport](07-analyste-et-rapport/README.md) | à faire | Rapport d'aide à la décision |
 | [08 — Paper trading](08-paper-trading/README.md) | à faire | Prix réels, argent fictif |
