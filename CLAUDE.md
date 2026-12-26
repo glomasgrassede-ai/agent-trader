@@ -1,0 +1,59 @@
+# CLAUDE.md — règles du dépôt
+
+## Principes non négociables
+
+- **Le moteur calcule, l'agent raisonne.** Aucun chiffre de marché, de performance ou de
+  probabilité ne vient d'un LLM (ADR 0001).
+- **Jamais de vue sur le futur.** Décision à la clôture de `t`, exécution à l'ouverture de
+  `t + 1` (ADR 0002). Toute nouvelle stratégie entre dans `STRATEGIES`, donc dans le test
+  `test_future_prices_never_change_the_past`.
+- **Toujours les coûts** : frais, spread, slippage et ordre minimum (ADR 0003).
+- **Toujours une référence et une fourchette** : « acheter et garder », P10/P50/P90. Une
+  valeur impossible est « non disponible », jamais `0` (ADR 0004).
+- **Le coffre ne s'ouvre qu'une fois**, sur décision explicite de l'utilisateur. Un agent
+  ne l'ouvre jamais de lui-même et ne lit pas les données du coffre par un autre chemin.
+- **Tout essai est inscrit au journal.** Ne pas effacer le journal pour remettre le compteur
+  à zéro.
+- **« Ne rien faire » est une réponse valable.** Ne pas présenter un résultat non concluant
+  comme un gain.
+- **Aucun ordre réel** dans la V1. Aucune clé de plateforme dans le dépôt, les logs ou le
+  journal.
+
+## Règles du moteur
+
+- Dépendances de calcul : numpy seulement. `data/sources.py` est le seul module réseau.
+- Toute part d'aléa a une graine explicite, présente dans le résultat.
+- Un changement qui modifie un chiffre existant augmente `ENGINE_VERSION` et se note dans
+  `CHANGELOG.md`.
+- La position est un nombre entier de lots. Pas de levier, pas de vente à découvert.
+- Un trou de cotation est signalé, jamais comblé.
+
+## Documentation
+
+- Le plan maître est `docs/V1/PLAN-IMPLEMENTATION-V1.md` ; une phase = un dossier = un
+  `README.md`.
+- Contrat et critères d'acceptation avant le code. À la livraison : cases cochées, mesures
+  réelles, **écarts assumés**, puis tableau d'avancement de `docs/V1/README.md`.
+- Une décision durable = un ADR. Un ADR accepté ne se réécrit pas : un nouveau le remplace.
+- Français simple ; identifiants de code en anglais.
+
+## Commandes
+
+```bash
+uv sync
+uv run ruff format . && uv run ruff check .
+uv run pytest
+uv run python scripts/bench.py
+```
+
+## Structure
+
+- `src/agent_trader/model.py` : bougies, instrument, vue du marché.
+- `src/agent_trader/data/` : sources publiques, stockage, qualité.
+- `src/agent_trader/engine.py` : simulation des ordres.
+- `src/agent_trader/strategies.py` : catalogue de stratégies.
+- `src/agent_trader/metrics.py` : mesures et comparaison.
+- `src/agent_trader/journal.py` : journal des essais et coffre.
+- `src/agent_trader/lab.py` : cas d'usage, partagés par la CLI et le futur serveur MCP.
+- `src/agent_trader/cli.py` : commande `trader`.
+- `docs/adr`, `docs/V1`, `docs/perf` : décisions, plan et mesures.
