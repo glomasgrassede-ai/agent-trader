@@ -15,8 +15,10 @@ Décisions : [ADR 0001](../adr/0001-moteur-calcule-agent-raisonne.md) (moteur),
 [ADR 0004](../adr/0004-juger-sans-se-mentir.md) (évaluation),
 [ADR 0005](../adr/0005-donnees-de-marche.md) (données),
 [ADR 0006](../adr/0006-acces-des-agents.md) (agents),
-[ADR 0007](../adr/0007-corriger-la-chance.md) (chance) et
-[ADR 0008](../adr/0008-marches-anonymes.md) (marchés anonymes).
+[ADR 0007](../adr/0007-corriger-la-chance.md) (chance),
+[ADR 0008](../adr/0008-marches-anonymes.md) (marchés anonymes),
+[ADR 0009](../adr/0009-etat-actuel-sans-ouvrir-le-coffre.md) (état actuel) et
+[ADR 0010](../adr/0010-rapport-par-references.md) (rapport).
 
 ## Par où commencer
 
@@ -34,7 +36,7 @@ Décisions : [ADR 0001](../adr/0001-moteur-calcule-agent-raisonne.md) (moteur),
 | [04 — Évaluation honnête](04-evaluation-honnete/README.md) | **terminée** (2026-12-26), jalon A atteint | Comparaison, journal, coffre |
 | [05 — Accès des agents](05-acces-des-agents/README.md) | **terminée** (2026-12-26), jalon B atteint avec Claude Code | Serveur MCP de 10 outils, hypothèses, Skill |
 | [06 — Outils d'analyse](06-outils-d-analyse/README.md) | **terminée** (2026-12-26) | État du marché, correction de la chance, critique d'un run, marchés anonymes, CI |
-| [07 — Analyste et rapport](07-analyste-et-rapport/README.md) | à faire | Rapport d'aide à la décision |
+| [07 — Analyste et rapport](07-analyste-et-rapport/README.md) | **livrée** (2026-12-26), jalon C à valider par l'utilisateur | État actuel, rapport vérifié, contradicteur, [guide](../GUIDE-UTILISATEUR.md) |
 | [08 — Paper trading](08-paper-trading/README.md) | à faire | Prix réels, argent fictif |
 | [09 — Bilan et passage au réel](09-bilan-et-passage-au-reel/README.md) | à faire | Décision de l'utilisateur |
 

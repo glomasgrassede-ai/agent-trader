@@ -72,8 +72,8 @@ def test_full_cycle(call, lab):
     assert not failed
     assert {"run_id", "seed", "engine_version", "trials"} <= set(run)
     assert set(run["comparison"]["annual_advantage"]) == {"p10", "p50", "p90"}
-    assert call("get_run", run_id=run["run_id"])[1]["run_id"] == run["run_id"]
-    assert [item["run_id"] for item in call("list_runs")[1]] == [run["run_id"]]
+    assert call("get_runs", run_id=run["run_id"])[1][0]["result"] == run["result"]
+    assert [item["run_id"] for item in call("get_runs")[1]] == [run["run_id"]]
     failed, done = call(
         "conclude_hypothesis",
         hypothesis_id=idea["hypothesis_id"],
@@ -106,8 +106,39 @@ def test_vault_prices_never_leave(call, lab):
     lab.open_vault(Request("BTCUSDT", "cash", {}))
     result = lab.journal.vault()["result"]
     assert call("lab_status")[1]["vault"] == {"starts": _day(start), "opened_by_user": True}
-    assert call("list_runs")[1] == []
-    assert call("get_run", run_id=result["run_id"])[0]
+    assert call("get_runs")[1] == []
+    assert call("get_runs", run_id=result["run_id"])[0]
+
+
+def test_report_and_today(call, lab, monkeypatch):
+    end = lab.describe("BTCUSDT", "1d")["end"] / 1000
+    monkeypatch.setattr("agent_trader.lab.time.time", lambda: end)
+    today = call("analyze_market", symbol="BTCUSDT")[1]["today"]
+    assert today["as_of"] == _day(int(end * 1000))
+    assert not {"close", "returns", "days_since_peak"} & set(today)
+    _, idea = call("propose_hypothesis", **IDEA)
+    _, run = call("run_backtest", hypothesis_id=idea["hypothesis_id"], **TEST)
+    names = ("answer", "reasons", "against", "unknowns", "change_if")
+    texts = dict.fromkeys(names, "Mauvaise année : {r1.year_p10}, {r1.hold_year_p10} sinon.")
+    draft = {
+        "question": "Que faire de mes 10 $ ?",
+        "decision": "do_nothing",
+        "confidence": 0.6,
+        "run_ids": [run["run_id"]],
+        **texts,
+    }
+    failed, saved = call("write_report", **draft)
+    assert not failed
+    assert "Mauvaise année : " in saved["text"]
+    assert "{" not in saved["text"]
+    failed, message = call("write_report", **{**draft, "answer": "Vous gagnerez 30 dollars."})
+    assert failed
+    assert "30" in message
+    description = next(tool for tool in tools(lab) if tool.name == "write_report").description
+    figures = lab.journal.report(1)["runs"][0]["figures"]
+    for name in ("capital", "trades", "periods", "luck_probability", "year_drop_half_probability"):
+        assert name in description
+        assert name in figures
 
 
 def test_errors_reach_the_agent(call):

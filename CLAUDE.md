@@ -34,6 +34,8 @@
 - 12 outils au plus. Aucun n'ouvre le coffre, ne renvoie ses prix ou son résultat, ni ne règle
   la graine ou les coûts (ADR 0006).
 - Pas de test sans hypothèse enregistrée avant.
+- Le rapport ne contient aucun chiffre tapé par l'agent, seulement des références (ADR 0010).
+- L'état actuel reste grossier : ni prix, ni rendement, ni date du sommet (ADR 0009).
 - La source d'un marché `BLINDnn` n'est donnée par aucun outil (ADR 0008).
 - Une nouvelle règle va dans `lab.py`, jamais seulement dans la Skill ou le serveur.
 
@@ -64,6 +66,7 @@ uv run python scripts/bench.py
 - `src/agent_trader/metrics.py` : mesures et comparaison.
 - `src/agent_trader/analysis.py` : état d'un marché.
 - `src/agent_trader/robustness.py` : chance et critique d'un run.
+- `src/agent_trader/report.py` : rapport, références et mise en forme.
 - `src/agent_trader/blind.py` : marchés anonymes.
 - `src/agent_trader/journal.py` : journal des essais et coffre.
 - `src/agent_trader/lab.py` : cas d'usage, partagés par la CLI et le serveur MCP.

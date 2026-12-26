@@ -45,6 +45,11 @@ CREATE TABLE IF NOT EXISTS hypothesis_runs (
     verdict TEXT,
     PRIMARY KEY (hypothesis_id, run_id)
 );
+CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY,
+    created_at INTEGER NOT NULL,
+    content TEXT NOT NULL
+);
 COMMIT;
 """
 
@@ -137,6 +142,31 @@ class Journal:
                 (_now(), conclusion, hypothesis_id),
             )
             return _hypothesis(db, hypothesis_id)
+
+    def add_report(self, content: dict) -> dict:
+        with self._open() as db:
+            row = db.execute(
+                "INSERT INTO reports (created_at, content) VALUES (?, ?)",
+                (_now(), json.dumps(content)),
+            )
+            number = row.lastrowid
+        return self.report(number)
+
+    def report(self, number: int) -> dict:
+        with self._open() as db:
+            row = db.execute(
+                "SELECT id, created_at, content FROM reports WHERE id = ?", (number,)
+            ).fetchone()
+        if row is None:
+            raise UsageError(f"Rapport inconnu : {number}")
+        return {"report_id": row[0], "created_at": row[1], **json.loads(row[2])}
+
+    def reports(self) -> list[dict]:
+        with self._open() as db:
+            rows = db.execute("SELECT id, created_at, content FROM reports ORDER BY id DESC")
+            return [
+                {"report_id": row[0], "created_at": row[1], **json.loads(row[2])} for row in rows
+            ]
 
     def add_blind_market(self, symbol: str, interval: str, start_ms: int) -> int:
         with self._open() as db:

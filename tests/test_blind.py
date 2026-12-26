@@ -8,6 +8,7 @@ from test_data import FakeExchange
 from agent_trader.errors import DataError, RefusedError, UsageError
 from agent_trader.lab import Lab, Request
 from agent_trader.model import DAY_MS
+from agent_trader.report import SECTIONS, render
 
 
 @pytest.fixture
@@ -46,7 +47,13 @@ def test_nothing_shown_to_the_agent_names_the_source(lab):
     run = lab.backtest(Request(name, "buy_hold", {}))
     seen = json.dumps([lab.describe(name, "1d"), run, lab.robustness(run["run_id"])])
     assert "BTC" not in seen
-    assert lab.analyze(name, "1d")["symbol"] == name
+    state = lab.analyze(name, "1d")
+    assert (state["symbol"], state["today"]) == (name, None)
+    texts = dict.fromkeys(SECTIONS, f"Sur {name}, la pire baisse est de {{r1.max_drawdown}}.")
+    question = "Que penser de ce marché ?"
+    saved = lab.write_report(question, "do_nothing", 0.5, [run["run_id"]], texts)
+    assert "BTC" not in render(saved)
+    assert "état actuel caché" in render(saved)
 
 
 def test_refusals(lab):

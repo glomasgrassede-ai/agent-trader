@@ -11,6 +11,8 @@ from .engine import Costs
 from .errors import LabError, RefusedError, UsageError
 from .lab import Lab, Request
 from .model import INTERVAL_MS
+from .report import DECISIONS, LEVELS, MISSING, TRENDS
+from .report import render as render_report
 from .strategies import STRATEGIES
 
 VERDICTS = {
@@ -18,9 +20,6 @@ VERDICTS = {
     "below": "en dessous d'« acheter et garder » dans au moins 90 % des tirages",
     "inconclusive": "écart non concluant avec « acheter et garder »",
 }
-MISSING = "non disponible"
-TRENDS = {"up": "hausse", "down": "baisse", "mixed": "indécise"}
-LEVELS = {"low": "faible", "normal": "normale", "high": "forte"}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -100,6 +99,13 @@ def _parser() -> argparse.ArgumentParser:
 
     command = commands.add_parser("hypotheses", help="hypothèses des agents et conclusions")
     command.set_defaults(run=_hypotheses)
+
+    reports = commands.add_parser("report", help="rapports de l'analyste")
+    reports_commands = reports.add_subparsers(required=True, metavar="action")
+    reports_commands.add_parser("list", help="tous les rapports").set_defaults(run=_reports)
+    command = reports_commands.add_parser("show", help="un rapport en Markdown")
+    command.add_argument("number", type=int)
+    command.set_defaults(run=_report_show)
 
     commands.add_parser("mcp", help="serveur MCP en stdio, lancé par un agent")
 
@@ -230,7 +236,17 @@ def _analyze(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
             if past
             else f"  {label:<16} {MISSING}"
         )
-    lines.append("Description du passé, pas une prévision.")
+    if today := data["today"]:
+        low, high = (_share(-value) for value in reversed(today["drawdown_from_peak_between"]))
+        lines += [
+            "",
+            f"Dernière bougie connue, au {_day(today['as_of'])}, sans détail à cause du coffre :",
+            f"  tendance {TRENDS[today['trend']]}, volatilité {LEVELS[today['volatility_level']]}, "
+            f"baisse depuis le sommet entre {low} et {high}",
+        ]
+        if today["stale"]:
+            lines.append(f"  Données vieilles de {today['age_days']:.0f} jours : trader data sync")
+    lines += ["", "Description du passé, pas une prévision."]
     return data, "\n".join(lines)
 
 
@@ -325,6 +341,21 @@ def _hypotheses(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
             else "    en cours",
         ]
     return hypotheses, "\n".join(lines) or "Aucune hypothèse."
+
+
+def _reports(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    reports = lab.journal.reports()
+    lines = [
+        f"n° {item['report_id']}, {_day(item['created_at'])}, {item['symbol']} : "
+        f"{item['question']}\n    {DECISIONS[item['decision']]}"
+        for item in reports
+    ]
+    return reports, "\n".join(lines) or "Aucun rapport."
+
+
+def _report_show(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    payload = lab.journal.report(args.number)
+    return payload, render_report(payload)
 
 
 def _vault_status(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
