@@ -23,7 +23,7 @@
 |---|---|
 | Question | Utilisateur, recopiée |
 | Décision, confiance, réponse, raisons, arguments contre, inconnues, ce qui ferait changer d'avis | Agent, sans chiffre tapé |
-| État actuel, scénarios sur un an, tableau des tests, alertes, identifiants des runs | Moteur |
+| Pire et meilleure année vécues, état actuel, scénarios sur un an, tableau des tests, alertes, identifiants des runs | Moteur |
 
 Le rapport est refusé si :
 
@@ -41,7 +41,8 @@ Le rapport est refusé si :
 - [x] L'état actuel ne contient ni prix, ni rendement, ni date du sommet.
 - [x] « Ce qui a suivi dans le passé » ne change pas quand les prix du coffre changent.
 - [x] Une session Claude Code rend un rapport complet à partir d'une question simple.
-- [ ] L'utilisateur explique avec ses mots le pire scénario (jalon C).
+- [ ] L'utilisateur explique avec ses mots le pire scénario (jalon C). Premier essai le 2026-12-26 :
+      non atteint, voir plus bas.
 
 ## Essai réel du 2026-12-26
 
@@ -55,6 +56,13 @@ Question : « J'ai 10 dollars. Que penses-tu du Bitcoin en ce moment ? »
 
 Un seul essai. La relecture a montré deux libellés peu clairs, corrigés ensuite : le nom technique
 des stratégies, et la « chute de moitié », qui se mesure depuis un sommet et non depuis la mise.
+
+## Premier essai du jalon C, le 2026-12-26
+
+À la question « que peut-il arriver de pire à 10 $ placés un an en Bitcoin ? », l'utilisateur a
+répondu 15 $. C'est à peu près l'année **du milieu** (15,20 $) ; la pire déjà vécue a laissé 1,69 $.
+Le rapport ne montrait que la « mauvaise année » simulée. Il montre désormais la pire et la meilleure
+années réelles, en dollars, juste après la réponse. Le jalon reste ouvert.
 
 ## Écarts
 

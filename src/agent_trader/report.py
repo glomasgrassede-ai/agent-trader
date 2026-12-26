@@ -99,6 +99,17 @@ def market_figures(followed: Mapping | None) -> dict[str, str]:
     }
 
 
+def lived_figures(lived: Mapping | None, capital: float) -> dict[str, str]:
+    if lived is None:
+        return {}
+    return {
+        "worst_lived_equity": money(capital * (1 + lived["worst"]["return"])),
+        "median_lived_equity": money(capital * (1 + lived["median_return"])),
+        "best_lived_equity": money(capital * (1 + lived["best"]["return"])),
+        "lived_loss_share": share(lived["share_of_loss"]),
+    }
+
+
 def fill(name: str, text: str, figures: Mapping[str, str], symbol: str) -> str:
     """Remplace les références ; refuse tout chiffre que l'agent aurait tapé lui-même."""
     if any(not char.isprintable() and char != "\n" for char in text):
@@ -137,6 +148,7 @@ def render(report: Mapping) -> str:
         f"**Confiance de l'agent :** {share(report['confidence'])} (son avis, pas un calcul).",
         "",
         *_section(report, "answer"),
+        *_lived(report),
         *_today(report["today"]),
         *_scenarios(report["runs"]),
         *_tests(report["runs"]),
@@ -155,6 +167,30 @@ def render(report: Mapping) -> str:
 
 def _section(report: Mapping, name: str) -> list[str]:
     return [f"## {SECTIONS[name]}", "", report["texts"][name], ""]
+
+
+def _lived(report: Mapping) -> list[str]:
+    lived = report.get("lived_years")  # absent des rapports antérieurs à la version 0.6.0
+    if lived is None:
+        return []
+    capital, values = report["capital"], lived_figures(lived, report["capital"])
+    worst, best = (
+        f"{_day(lived[key]['start'])} au {_day(lived[key]['end'])}" for key in ("worst", "best")
+    )
+    return [
+        "## Le pire et le meilleur déjà vécus",
+        "",
+        f"Ce que {money(capital)} sont devenus en un an, en gardant ce marché, hors frais :",
+        "",
+        f"- **Pire année : {values['worst_lived_equity']}** ({worst})",
+        f"- Année du milieu : {values['median_lived_equity']}",
+        f"- Meilleure année : {values['best_lived_equity']} ({best})",
+        f"- Années finies en perte : {values['lived_loss_share']}",
+        "",
+        f"Toutes les périodes d'un an du {_day(lived['start'])} au {_day(lived['end'])}. L'avenir "
+        f"peut être pire : la vraie limite basse est {money(0)}.",
+        "",
+    ]
 
 
 def _today(today: Mapping | None) -> list[str]:

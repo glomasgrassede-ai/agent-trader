@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from . import ENGINE_VERSION, blind, paper, report
-from .analysis import current_state, market_state
+from .analysis import current_state, lived_years, market_state
 from .data import quality, sources
 from .data.store import CandleStore
 from .engine import Backtest, Costs, run_backtest
@@ -176,7 +176,9 @@ class Lab:
                 "Choisissez do_nothing ou keep_researching."
             )
         followed = today and today["what_followed_before_vault"]["same_trend"]
-        figures = report.market_figures(followed)
+        visible = self.visible_candles(symbol, interval, None, limit=sys.maxsize)
+        lived, capital = lived_years(visible), runs[0]["capital"]
+        figures = report.market_figures(followed) | report.lived_figures(lived, capital)
         cited = []
         for index, (run, critique) in enumerate(zip(runs, critiques, strict=True), 1):
             values = report.run_figures(run, critique)
@@ -198,6 +200,8 @@ class Lab:
                 "decision": decision,
                 "confidence": confidence,
                 "today": today,
+                "capital": capital,
+                "lived_years": lived,
                 "runs": cited,
                 "texts": filled,
             }

@@ -11,8 +11,8 @@ Pour lire un rapport sans connaître le trading. Tout se passe avec de l'argent 
 
 ## Le lire en deux minutes
 
-1. **La mauvaise année.** Dans « Un an possible », regardez cette colonne en premier. Si vous ne
-   supporteriez pas ce montant, la réponse est déjà non.
+1. **La pire année déjà vécue.** Si vous ne supporteriez pas ce montant, la réponse est déjà non.
+   « Un an possible » donne ensuite la mauvaise année : une sur dix est encore pire.
 2. **La ligne « Ne pas investir ».** Est-ce que le reste vaut vraiment ce risque ?
 3. **« Lecture » et « Chance seule ».** « Non concluant » veut dire qu'on ne sait pas, pas que
    c'est prometteur.

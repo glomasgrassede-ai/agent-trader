@@ -4,7 +4,7 @@ from helpers import candles_from, random_walk
 from test_data import FakeExchange
 
 from agent_trader import cli
-from agent_trader.analysis import current_state
+from agent_trader.analysis import current_state, lived_years
 from agent_trader.errors import DataError, RefusedError, UsageError
 from agent_trader.lab import Lab, Request
 from agent_trader.report import SECTIONS, fill, render
@@ -99,6 +99,31 @@ def test_old_data_refuses_the_report(lab, monkeypatch):
     assert lab.analyze("BTCUSDT", "1d")["today"]["stale"]
     with pytest.raises(DataError, match="synchronisez"):
         write(lab, run)
+
+
+def test_worst_and_best_lived_years(lab):
+    """Vérifié en parcourant chaque période d'un an, hors du coffre."""
+    text = "Au pire {worst_lived_equity}, au mieux {best_lived_equity}."
+    saved = write(lab, lab.backtest(SMA), answer=text)
+    close = lab.visible_candles("BTCUSDT", "1d", None, 5000).close
+    ends = [10 * close[day + 365] / close[day] for day in range(len(close) - 365)]
+    low, high = (f"{value:.2f} $".replace(".", ",") for value in (min(ends), max(ends)))
+    assert saved["texts"]["answer"] == f"Au pire {low}, au mieux {high}."
+    shown = render(saved)
+    assert f"**Pire année : {low}**" in shown
+    assert shown.index("Pire année") < shown.index("Un an possible")
+    assert saved["lived_years"]["end"] < lab.vault_start()
+
+
+def test_lived_years_need_more_than_a_year():
+    assert lived_years(random_walk(365)) is None
+    assert lived_years(random_walk(366))["worst"] == lived_years(random_walk(366))["best"]
+
+
+def test_a_report_from_an_older_version_still_shows(lab):
+    saved = write(lab, lab.backtest(SMA))
+    del saved["lived_years"], saved["capital"]
+    assert "Pire année" not in render(saved)
 
 
 def test_today_shows_no_price_from_the_vault(lab):

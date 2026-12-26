@@ -46,6 +46,8 @@ without softening it.
   its unit. Do not spell numbers out to get around this.
 - Always comment the bad year in money: `{r1.year_p10_equity}` out of `{r1.capital}`, and
   `{r1.hold_year_p10_equity}` for buy and hold.
+- Say plainly that the worst year already lived left `{worst_lived_equity}`. If the user expects more
+  than `{best_lived_equity}` in a year, say that it never happened in this history.
 - Write for someone who has never traded: short sentences, no jargon left unexplained.
 - `do_nothing` and `keep_researching` are the usual decisions. Never suggest a real order.
 - Show the returned `text` to the user unchanged, then stop: no extra figures, no added advice.
