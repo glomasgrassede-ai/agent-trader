@@ -28,6 +28,13 @@
 - La position est un nombre entier de lots. Pas de levier, pas de vente à découvert.
 - Un trou de cotation est signalé, jamais comblé.
 
+## Règles des outils MCP
+
+- 12 outils au plus. Aucun n'ouvre le coffre, ne renvoie ses prix ou son résultat, ni ne règle
+  la graine ou les coûts (ADR 0006).
+- Pas de test sans hypothèse enregistrée avant.
+- Une nouvelle règle va dans `lab.py`, jamais seulement dans la Skill ou le serveur.
+
 ## Documentation
 
 - Le plan maître est `docs/V1/PLAN-IMPLEMENTATION-V1.md` ; une phase = un dossier = un
@@ -54,6 +61,8 @@ uv run python scripts/bench.py
 - `src/agent_trader/strategies.py` : catalogue de stratégies.
 - `src/agent_trader/metrics.py` : mesures et comparaison.
 - `src/agent_trader/journal.py` : journal des essais et coffre.
-- `src/agent_trader/lab.py` : cas d'usage, partagés par la CLI et le futur serveur MCP.
+- `src/agent_trader/lab.py` : cas d'usage, partagés par la CLI et le serveur MCP.
+- `src/agent_trader/mcp_server.py` : outils des agents, sans calcul ni règle propre.
 - `src/agent_trader/cli.py` : commande `trader`.
+- `.claude/skills/agent-trader/SKILL.md` : méthode de travail de l'agent.
 - `docs/adr`, `docs/V1`, `docs/perf` : décisions, plan et mesures.

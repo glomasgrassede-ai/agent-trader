@@ -25,6 +25,19 @@ CREATE TABLE IF NOT EXISTS vault (
     opened_at INTEGER,
     result TEXT
 );
+CREATE TABLE IF NOT EXISTS hypotheses (
+    id INTEGER PRIMARY KEY,
+    created_at INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    concluded_at INTEGER,
+    conclusion TEXT
+);
+CREATE TABLE IF NOT EXISTS hypothesis_runs (
+    hypothesis_id INTEGER NOT NULL REFERENCES hypotheses (id),
+    run_id TEXT NOT NULL REFERENCES runs (run_id),
+    verdict TEXT,
+    PRIMARY KEY (hypothesis_id, run_id)
+);
 COMMIT;
 """
 
@@ -44,9 +57,16 @@ class Journal:
         finally:
             connection.close()
 
-    def record(self, config_key: str, result: dict) -> None:
+    def record(self, config_key: str, result: dict, hypothesis_id: int | None = None) -> None:
         """Enregistre un run ; relancer le même calcul n'ajoute rien."""
+        comparison = result["comparison"]
         with self._open() as db:
+            if hypothesis_id is not None:
+                _require_open(db, hypothesis_id)
+                db.execute(
+                    "INSERT OR IGNORE INTO hypothesis_runs VALUES (?, ?, ?)",
+                    (hypothesis_id, result["run_id"], comparison and comparison["verdict"]),
+                )
             db.execute(
                 "INSERT OR IGNORE INTO runs VALUES (?, ?, ?, ?)",
                 (result["run_id"], _now(), config_key, json.dumps(result)),
@@ -68,6 +88,48 @@ class Journal:
         if row is None:
             raise UsageError(f"Run inconnu : {run_id}")
         return json.loads(row[0])
+
+    def add_hypothesis(self, content: dict) -> dict:
+        with self._open() as db:
+            row = db.execute(
+                "INSERT INTO hypotheses (created_at, content) VALUES (?, ?)",
+                (_now(), json.dumps(content)),
+            )
+            return _hypothesis(db, row.lastrowid)
+
+    def hypothesis(self, hypothesis_id: int) -> dict:
+        with self._open() as db:
+            return _hypothesis(db, hypothesis_id)
+
+    def hypotheses(self) -> list[dict]:
+        with self._open() as db:
+            ids = db.execute("SELECT id FROM hypotheses ORDER BY id DESC").fetchall()
+            return [_hypothesis(db, row[0]) for row in ids]
+
+    def require_open_hypothesis(self, hypothesis_id: int) -> None:
+        with self._open() as db:
+            _require_open(db, hypothesis_id)
+
+    def conclude(self, hypothesis_id: int, outcome: str, explanation: str) -> dict:
+        """Clôt une hypothèse, une seule fois, en s'appuyant sur ses runs."""
+        with self._open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            hypothesis = _require_open(db, hypothesis_id)
+            if not hypothesis["runs"]:
+                raise RefusedError("Aucun test pour cette hypothèse : rien à conclure.")
+            fresh = [run["verdict"] for run in hypothesis["runs"] if not run["known_before"]]
+            if outcome == "supported" and hypothesis["expected"] not in fresh:
+                raise RefusedError(
+                    f"Aucun nouveau run ne donne le résultat attendu ({hypothesis['expected']}). "
+                    "Un run déjà au journal avant l'hypothèse ne la confirme pas. "
+                    "Concluez par refuted ou inconclusive."
+                )
+            conclusion = json.dumps({"outcome": outcome, "explanation": explanation})
+            db.execute(
+                "UPDATE hypotheses SET concluded_at = ?, conclusion = ? WHERE id = ?",
+                (_now(), conclusion, hypothesis_id),
+            )
+            return _hypothesis(db, hypothesis_id)
 
     def fix_vault(self, start_ms: int) -> int:
         """Fixe le début du coffre une fois pour toutes ; renvoie la date en vigueur."""
@@ -94,6 +156,42 @@ class Journal:
             ).rowcount
         if not changed:
             raise RefusedError("Le coffre a déjà été ouvert.")
+
+
+def _hypothesis(db: sqlite3.Connection, hypothesis_id: int) -> dict:
+    row = db.execute(
+        "SELECT created_at, content, concluded_at, conclusion FROM hypotheses WHERE id = ?",
+        (hypothesis_id,),
+    ).fetchone()
+    if row is None:
+        raise UsageError(f"Hypothèse inconnue : {hypothesis_id}")
+    runs = db.execute(
+        "SELECT run_id, verdict, EXISTS (SELECT 1 FROM runs AS past "
+        "WHERE past.config_key = runs.config_key AND past.created_at <= ?) "
+        "FROM hypothesis_runs JOIN runs USING (run_id) "
+        "WHERE hypothesis_id = ? ORDER BY hypothesis_runs.rowid",
+        (row[0], hypothesis_id),
+    )
+    return {
+        "hypothesis_id": hypothesis_id,
+        "created_at": row[0],
+        **json.loads(row[1]),
+        "runs": [
+            {"run_id": run_id, "verdict": verdict, "known_before": bool(known)}
+            for run_id, verdict, known in runs
+        ],
+        "concluded_at": row[2],
+        "conclusion": json.loads(row[3]) if row[3] else None,
+    }
+
+
+def _require_open(db: sqlite3.Connection, hypothesis_id: int) -> dict:
+    hypothesis = _hypothesis(db, hypothesis_id)
+    if hypothesis["conclusion"]:
+        raise RefusedError(
+            f"L'hypothèse {hypothesis_id} est déjà conclue. Écrivez-en une nouvelle pour tester."
+        )
+    return hypothesis
 
 
 def _now() -> int:

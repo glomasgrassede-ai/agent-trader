@@ -1,11 +1,13 @@
+import io
 import json
+from dataclasses import replace
 
 import pytest
 from helpers import random_walk
 from test_data import FakeExchange
 
 from agent_trader import cli
-from agent_trader.errors import DataError, RefusedError
+from agent_trader.errors import DataError, RefusedError, UsageError
 from agent_trader.lab import Lab, Request
 from agent_trader.model import DAY_MS
 
@@ -130,12 +132,105 @@ def test_cli_json_and_text(trader, monkeypatch):
 
 
 def test_cli_exit_codes(trader):
-    vault_open = ("vault", "open", "BTCUSDT", "--strategy", "cash")
     assert trader("backtest", "BTCUSDT", "--strategy", "cash", "--set", "x")[0] == 2
     assert trader("backtest", "ETHUSDT", "--strategy", "cash")[0] == 3
     assert trader("backtest", "BTCUSDT", "--strategy", "cash", "--to", "2090-01-01")[0] == 4
-    assert trader(*vault_open)[0] == 2
-    assert trader(*vault_open, "--confirm")[0] == 0
-    code, _, err = trader(*vault_open, "--confirm")
+
+
+class Keyboard(io.StringIO):
+    def isatty(self):
+        return True
+
+
+def test_only_a_person_at_a_terminal_opens_the_vault(trader, lab, monkeypatch):
+    command = ("vault", "open", "BTCUSDT", "--strategy", "cash")
+    monkeypatch.setattr(cli.sys, "stdin", io.StringIO("OUVRIR\n"))
+    assert trader(*command)[0] == 4
+    monkeypatch.setattr(cli.sys, "stdin", Keyboard("oui\n"))
+    assert trader(*command)[0] == 4
+    assert lab.journal.vault()["opened_at"] is None
+    monkeypatch.setattr(cli.sys, "stdin", Keyboard("OUVRIR\n"))
+    assert trader(*command)[0] == 0
+    monkeypatch.setattr(cli.sys, "stdin", Keyboard("OUVRIR\n"))
+    code, _, err = trader(*command)
     assert code == 4
     assert "déjà été ouvert" in err
+
+
+def propose(lab, expected="above"):
+    text = "La tendance dure plusieurs semaines."
+    return lab.propose(text, expected, 0.6, text, text)["hypothesis_id"]
+
+
+def test_hypothesis_cycle(lab, trader):
+    number = propose(lab, "inconclusive")
+    run = lab.backtest(SMA, number)
+    verdict = run["comparison"]["verdict"]
+    expected = {"run_id": run["run_id"], "verdict": verdict, "known_before": False}
+    assert lab.journal.hypothesis(number)["runs"] == [expected]
+    lab.backtest(SMA, number)
+    assert len(lab.journal.hypothesis(number)["runs"]) == 1
+    done = lab.conclude(number, "inconclusive", "Rien de net sur ces données.")
+    assert done["conclusion"]["outcome"] == "inconclusive"
+    assert trader("hypotheses")[0] == 0
+    with pytest.raises(RefusedError):
+        lab.backtest(SMA, number)
+    with pytest.raises(RefusedError):
+        lab.conclude(number, "refuted", "Je change d'avis après coup.")
+
+
+def test_conclusion_needs_evidence(lab):
+    number = propose(lab, "above")
+    with pytest.raises(RefusedError, match="Aucun test"):
+        lab.conclude(number, "refuted", "Sans avoir rien testé.")
+    run = lab.backtest(Request("BTCUSDT", "buy_hold", {}), number)
+    assert run["comparison"]["verdict"] == "inconclusive"
+    with pytest.raises(RefusedError, match="résultat attendu"):
+        lab.conclude(number, "supported", "J'aimerais bien que ce soit vrai.")
+    assert lab.conclude(number, "refuted", "Aucun avantage mesuré.")["concluded_at"]
+
+
+def test_a_result_seen_before_does_not_confirm(lab, market):
+    hold = Request("BTCUSDT", "buy_hold", {})
+    lab.backtest(hold)
+    number = propose(lab, "inconclusive")
+    lab.backtest(hold, number)
+    lab.backtest(replace(hold, capital=500), number)
+    assert [run["known_before"] for run in lab.journal.hypothesis(number)["runs"]] == [True, True]
+    with pytest.raises(RefusedError, match="déjà au journal"):
+        lab.conclude(number, "supported", "Je le savais déjà.")
+    lab.backtest(replace(hold, start=int(market.open_time[300])), number)
+    assert lab.conclude(number, "supported", "Un nouveau run le montre.")["concluded_at"]
+
+
+def test_choosing_another_period_is_a_new_trial(lab, market):
+    lab.backtest(SMA)
+    start = int(market.open_time[300])
+    run = lab.backtest(replace(SMA, start=start))
+    assert run["trials"] == 2
+
+
+def test_invalid_hypotheses(lab):
+    text = "Une phrase assez longue."
+    for arguments in (
+        (text, "up", 0.5, text, text),
+        (text, "above", 1.5, text, text),
+        (text, "above", float("nan"), text, text),
+        ("court", "above", 0.5, text, text),
+        (text, "above", 0.5, text, "x" * 2001),
+    ):
+        with pytest.raises(UsageError):
+            lab.propose(*arguments)
+    assert lab.journal.hypotheses() == []
+    with pytest.raises(UsageError):
+        lab.backtest(SMA, 99)
+    assert lab.journal.runs() == []
+
+
+def test_visible_candles_stop_at_the_vault(lab, market):
+    start = lab.journal.vault()["start"]
+    for end in (None, start + 100 * DAY_MS):
+        visible = lab.visible_candles("BTCUSDT", "1d", end, 50)
+        assert len(visible) == 50
+        assert visible.open_time[-1] == start - DAY_MS
+    assert len(lab.visible_candles("BTCUSDT", "1d", int(market.open_time[3]), 50)) == 3

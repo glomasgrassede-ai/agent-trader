@@ -3,6 +3,19 @@
 Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le
 versionnage sémantique.
 
+## [0.2.0] — 2026-12-26
+
+### Ajouté
+
+- **Accès des agents, phase 05** : serveur MCP `trader mcp` (10 outils), Skill et configuration
+  pour Claude Code (ADR 0006).
+- Hypothèse obligatoire avant un test d'agent, conclusion unique, commande `trader hypotheses`.
+
+### Modifié
+
+- Changer de période compte comme un nouvel essai.
+- Le coffre s'ouvre par une saisie au clavier ; l'option `--confirm` n'existe plus.
+
 ## [0.1.0] — 2026-12-26
 
 ### Ajouté

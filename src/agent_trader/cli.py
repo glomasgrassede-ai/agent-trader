@@ -8,7 +8,7 @@ import sys
 from datetime import UTC, datetime
 
 from .engine import Costs
-from .errors import LabError, UsageError
+from .errors import LabError, RefusedError, UsageError
 from .lab import Lab, Request
 from .model import INTERVAL_MS
 from .strategies import STRATEGIES
@@ -23,6 +23,11 @@ MISSING = "non disponible"
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if argv == ["mcp"]:
+        from .mcp_server import serve
+
+        serve(Lab())
+        return 0
     as_json = "--json" in argv or not sys.stdout.isatty()
     args = _parser().parse_args([item for item in argv if item != "--json"])
     try:
@@ -72,12 +77,16 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("run_id")
     command.set_defaults(run=_run)
 
+    command = commands.add_parser("hypotheses", help="hypothèses des agents et conclusions")
+    command.set_defaults(run=_hypotheses)
+
+    commands.add_parser("mcp", help="serveur MCP en stdio, lancé par un agent")
+
     vault = commands.add_parser("vault", help="période gardée secrète")
     vault_commands = vault.add_subparsers(required=True, metavar="action")
     vault_commands.add_parser("status", help="état du coffre").set_defaults(run=_vault_status)
     command = vault_commands.add_parser("open", help="ouvre le coffre, une seule fois")
     _add_request(command)
-    command.add_argument("--confirm", action="store_true", help="confirme l'ouverture définitive")
     command.set_defaults(run=_vault_open, start=None, end=None)
     return parser
 
@@ -195,6 +204,22 @@ def _run(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
     return payload, _report(payload)
 
 
+def _hypotheses(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    hypotheses = lab.journal.hypotheses()
+    lines = []
+    for item in hypotheses:
+        conclusion = item["conclusion"]
+        lines += [
+            f"n° {item['hypothesis_id']}, {_day(item['created_at'])} : {item['statement']}",
+            f"    attendu : {item['expected']}, confiance {_share(item['confidence'])}, "
+            f"{len(item['runs'])} runs",
+            f"    {conclusion['outcome']} : {conclusion['explanation']}"
+            if conclusion
+            else "    en cours",
+        ]
+    return hypotheses, "\n".join(lines) or "Aucune hypothèse."
+
+
 def _vault_status(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
     vault = lab.journal.vault()
     if vault is None:
@@ -205,9 +230,14 @@ def _vault_status(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
 
 
 def _vault_open(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
-    if not args.confirm:
-        raise UsageError("Le coffre ne s'ouvre qu'une fois. Ajoutez --confirm pour l'ouvrir.")
-    payload = lab.open_vault(_request(args))
+    request = _request(args)
+    if not sys.stdin.isatty():
+        raise RefusedError("Seul l'utilisateur ouvre le coffre, dans un terminal interactif.")
+    print("Le coffre ne s'ouvre qu'une fois, pour une seule stratégie.", file=sys.stderr)
+    print("Tapez OUVRIR pour confirmer : ", end="", file=sys.stderr, flush=True)
+    if sys.stdin.readline().strip() != "OUVRIR":
+        raise RefusedError("Ouverture annulée, le coffre reste fermé.")
+    payload = lab.open_vault(request)
     return payload, _report(payload)
 
 

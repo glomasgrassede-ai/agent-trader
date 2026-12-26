@@ -37,7 +37,7 @@ Détail et sources dans l'[audit](01-audit-et-decisions/audit.md).
 - **Jalon A** (fin 04) : une stratégie est testée sur des données réelles, coûts compris, et
   comparée à « acheter et garder » avec une fourchette. **Atteint le 2026-12-26.**
 - **Jalon B** (fin 05) : un agent mène seul un cycle hypothèse, test, conclusion, sans pouvoir
-  ouvrir le coffre.
+  ouvrir le coffre. **Atteint le 2026-12-26.**
 - **Jalon C** (fin 07) : l'utilisateur comprend un rapport sans aide et peut expliquer les
   arguments contre.
 - **Jalon D** (fin 08) : plusieurs semaines de décisions en direct, toutes journalisées avant

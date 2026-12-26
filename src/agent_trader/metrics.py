@@ -16,6 +16,7 @@ YEAR_DAYS = 365
 BLOCK_DAYS = 30
 MIN_DAYS = 6 * BLOCK_DAYS
 DRAWS = 5000
+VERDICTS = ("above", "below", "inconclusive")
 
 
 def daily_log_returns(result: Backtest) -> np.ndarray:

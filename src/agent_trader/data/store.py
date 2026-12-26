@@ -26,6 +26,10 @@ class CandleStore:
             raise UsageError(f"Intervalle inconnu : {interval}. Choix : {', '.join(INTERVAL_MS)}")
         return self.root / f"{symbol}-{interval}.npz"
 
+    def available(self) -> list[tuple[str, str]]:
+        names = (path.stem.rpartition("-") for path in sorted(self.root.glob("*.npz")))
+        return [(symbol, interval) for symbol, _, interval in names if interval in INTERVAL_MS]
+
     def load(self, symbol: str, interval: str) -> tuple[Candles, Instrument]:
         path = self._path(symbol, interval)
         try:

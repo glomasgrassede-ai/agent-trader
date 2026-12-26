@@ -4,8 +4,8 @@ Laboratoire local où un agent IA peut analyser un marché, tester des stratégi
 apprendre de ses résultats, **avec de l'argent fictif**. Le moteur calcule, l'agent
 raisonne : aucun chiffre ne vient d'un modèle de langage.
 
-> **Statut** : version `0.1.0`, étape 1 terminée (données, moteur, évaluation). L'accès
-> des agents par MCP, l'analyse et le paper trading ne sont pas encore construits. Suivi :
+> **Statut** : version `0.2.0`. Données, moteur, évaluation et accès des agents sont
+> construits. L'analyse avancée, le rapport et le paper trading restent à faire. Suivi :
 > [`docs/V1/README.md`](docs/V1/README.md).
 
 Ceci n'est pas un conseil en investissement. Un bon résultat passé ne garantit rien.
@@ -41,12 +41,25 @@ uv run trader backtest BTCUSDT --strategy sma_cross --set fast=20 --set slow=100
 | `trader backtest …` | Teste une stratégie hors du coffre |
 | `trader runs list`, `trader runs show <id>` | Journal des essais |
 | `trader vault status` | État du coffre |
-| `trader vault open … --confirm` | Ouvre le coffre, **une seule fois** |
+| `trader hypotheses` | Hypothèses des agents et leurs conclusions |
+| `trader vault open …` | Ouvre le coffre, **une seule fois**, après confirmation au clavier |
 
 La sortie est du texte dans un terminal et du JSON sinon (`--json` pour le forcer).
 Codes de sortie : `0` succès, `2` usage, `3` données, `4` refus du labo, `5` autre erreur.
 
 Les données sont dans `~/.local/share/agent-trader` ; `AGENT_TRADER_HOME` change ce dossier.
+
+## Connecter un agent
+
+Le dépôt contient la configuration de Claude Code (`.mcp.json`) et une Skill. Ouvrez Claude Code
+dans ce dossier, acceptez le serveur `agent-trader`, puis demandez par exemple :
+
+> Est-ce que suivre la tendance marche mieux que garder du Bitcoin ?
+
+L'agent écrit son hypothèse, la teste, puis conclut. Il ne peut ni ouvrir le coffre, ni changer
+les coûts. Un autre client MCP peut lancer `uv run --no-sync trader mcp` depuis ce dossier.
+
+Ce que l'agent lit est envoyé à son propre fournisseur d'IA.
 
 ## Lire un résultat
 

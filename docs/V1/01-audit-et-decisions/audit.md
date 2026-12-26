@@ -16,17 +16,20 @@ Règles BTCUSDT lues sur Binance : pas de quantité 0,00001 BTC, montant minimum
 
 ## 2. Projets existants
 
-Lecture des **résumés publics seulement**, sans essai ni revue de code.
+Lecture rapide du code le 2026-12-26 (phase 05), sans les essayer. Open Paper Trading MCP :
+résumé public seulement.
 
-| Projet | Ce qu'il annonce |
+| Projet | Constat |
 |---|---|
-| [ai-trader](https://www.typingmind.com/mcp/whchien-ai-trader) | Backtests Backtrader avec serveur MCP |
-| [Jesse MCP](https://github.com/bkuri/jesse-mcp) | Framework Jesse exposé aux agents |
-| [Alpaca MCP](https://github.com/alpacahq/alpaca-mcp-server) | Courtier, compte fictif ou réel |
+| [ai-trader](https://www.typingmind.com/mcp/whchien-ai-trader) | Backtests Backtrader, 4 outils MCP. Licence GPL : ne pas copier de code |
+| [Jesse MCP](https://github.com/bkuri/jesse-mcp) | Environ 80 outils : validation glissante, Monte Carlo, test de significativité, trading réel |
+| [Alpaca MCP](https://github.com/alpacahq/alpaca-mcp-server) | Courtier ; compte fictif par défaut, réel par une variable d'environnement |
 | [Open Paper Trading MCP](https://glama.ai/mcp/servers/Open-Agent-Tools/open-paper-trading-mcp) | Paper trading pour agents |
 
-Aucun résumé lu ne met en avant un compteur d'essais ou une période cachée à usage unique.
-C'est la place visée par ce labo ; à confirmer par une vraie lecture en phase 05.
+Jesse MCP va déjà loin dans l'analyse de robustesse, et nous servira de comparaison en phase 06.
+Une recherche par mots-clés dans ces trois dépôts n'a trouvé ni compteur d'essais, ni période
+cachée à usage unique, ni hypothèse obligatoire avant un test. C'est la place de ce labo :
+**moins d'outils, plus de garde-fous**.
 
 ## 3. Repris de See The Future
 

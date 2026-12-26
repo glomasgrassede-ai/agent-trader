@@ -15,13 +15,15 @@ from . import ENGINE_VERSION
 from .data import quality, sources
 from .data.store import CandleStore
 from .engine import Costs, run_backtest
-from .errors import DataError, RefusedError
+from .errors import DataError, RefusedError, UsageError
 from .journal import Journal
-from .metrics import compare, summarize
+from .metrics import VERDICTS, compare, summarize
 from .model import DAY_MS, Candles, Instrument
 from .strategies import BuyAndHold, resolve
 
 VAULT_DAYS = 365
+OUTCOMES = ("supported", "refuted", "inconclusive")
+MAX_TEXT = 2000
 
 
 @dataclass(frozen=True)
@@ -42,6 +44,11 @@ def default_home() -> Path:
         return Path(custom).expanduser()
     base = os.environ.get("XDG_DATA_HOME") or "~/.local/share"
     return Path(base).expanduser() / "agent-trader"
+
+
+def _check_text(name: str, text: str) -> None:
+    if not 10 <= len(text.strip()) <= MAX_TEXT:
+        raise UsageError(f"{name} doit contenir entre 10 et {MAX_TEXT} caractères")
 
 
 class Lab:
@@ -80,10 +87,43 @@ class Lab:
         other = sources.kraken_daily(symbol, self.fetch)
         return {"symbol": symbol, "against": "kraken", **quality.cross_check(candles, other)}
 
-    def backtest(self, request: Request) -> dict:
+    def markets(self) -> list[dict]:
+        return [self.describe(symbol, interval) for symbol, interval in self.store.available()]
+
+    def visible_candles(self, symbol: str, interval: str, end: int | None, limit: int) -> Candles:
+        """Les dernières bougies avant `end`, sans jamais entrer dans le coffre."""
+        candles, _ = self.store.load(symbol, interval)
+        vault_start = self.vault_start()
+        visible = candles.before(vault_start if end is None else min(end, vault_start))
+        return visible.slice(max(0, len(visible) - limit), len(visible))
+
+    def propose(
+        self, statement: str, expected: str, confidence: float, reasoning: str, refuted_if: str
+    ) -> dict:
+        """Enregistre une hypothèse avant tout test ; elle ne se modifie plus."""
+        if expected not in VERDICTS:
+            raise UsageError(f"expected doit être l'un de : {', '.join(VERDICTS)}")
+        if not 0 <= confidence <= 1:
+            raise UsageError("confidence doit être entre 0 et 1")
+        texts = {"statement": statement, "reasoning": reasoning, "refuted_if": refuted_if}
+        for name, text in texts.items():
+            _check_text(name, text)
+        return self.journal.add_hypothesis(
+            {**texts, "expected": expected, "confidence": confidence}
+        )
+
+    def conclude(self, hypothesis_id: int, outcome: str, explanation: str) -> dict:
+        if outcome not in OUTCOMES:
+            raise UsageError(f"outcome doit être l'un de : {', '.join(OUTCOMES)}")
+        _check_text("explanation", explanation)
+        return self.journal.conclude(hypothesis_id, outcome, explanation)
+
+    def backtest(self, request: Request, hypothesis_id: int | None = None) -> dict:
         """Teste hors du coffre et inscrit l'essai au journal."""
+        if hypothesis_id is not None:
+            self.journal.require_open_hypothesis(hypothesis_id)
         candles, instrument = self.store.load(request.symbol, request.interval)
-        vault_start = self._vault()["start"]
+        vault_start = self.vault_start()
         end = vault_start if request.end is None else request.end
         if end > vault_start:
             raise RefusedError(
@@ -91,8 +131,9 @@ class Lab:
                 "Il ne s'ouvre qu'une fois, avec : trader vault open"
             )
         result = self._evaluate(request, candles.before(end), instrument, request.start)
-        config = [request.strategy, result["params"], request.symbol, request.interval]
-        self.journal.record(json.dumps(config, sort_keys=True), result)
+        keys = ("strategy", "params", "symbol", "interval", "start", "end")
+        config = [result[key] for key in keys]
+        self.journal.record(json.dumps(config, sort_keys=True), result, hypothesis_id)
         return {**result, "trials": self.journal.trial_count()}
 
     def open_vault(self, request: Request) -> dict:
@@ -106,6 +147,9 @@ class Lab:
         result = self._evaluate(request, candles, instrument, vault["start"])
         self.journal.open_vault(result)
         return {**result, "trials": self.journal.trial_count()}
+
+    def vault_start(self) -> int:
+        return self._vault()["start"]
 
     def _vault(self) -> dict:
         vault = self.journal.vault()
