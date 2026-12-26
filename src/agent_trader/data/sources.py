@@ -55,6 +55,10 @@ def binance_instrument(symbol: str, fetch: Fetch = fetch_json) -> Instrument:
     )
 
 
+def binance_time(fetch: Fetch = fetch_json) -> int:
+    return int(fetch(f"{BINANCE}/time", {})["serverTime"])
+
+
 def binance_candles(
     symbol: str, interval: str, since_ms: int | None = None, fetch: Fetch = fetch_json
 ) -> Iterator[Candles]:
@@ -62,7 +66,7 @@ def binance_candles(
     if interval not in INTERVAL_MS:
         raise UsageError(f"Intervalle inconnu : {interval}. Choix : {', '.join(INTERVAL_MS)}")
     url, base = f"{BINANCE}/klines", {"symbol": symbol, "interval": interval}
-    now = int(fetch(f"{BINANCE}/time", {})["serverTime"])
+    now = binance_time(fetch)
     if since_ms is None:
         oldest = fetch(url, {**base, "startTime": 0, "limit": 1})
         if not oldest:

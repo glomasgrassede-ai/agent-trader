@@ -28,6 +28,16 @@ Pour lire un rapport sans connaître le trading. Tout se passe avec de l'argent 
 
 Aucun rapport ne propose d'acheter pour de vrai.
 
+## Suivre le compte fictif
+
+`trader data sync BTCUSDT`, puis `trader paper status`. Regardez dans cet ordre :
+
+1. **Capital** de l'agent, à côté d'« acheter et garder ».
+2. **Témoins au hasard.** Autour de 50 sur 100, l'agent ne fait pas mieux que la chance.
+3. **Prévisions.** Un score de 0,25 vaut pile ou face ; plus bas, c'est mieux.
+
+Avant 180 jours, aucune conclusion n'est possible, même si le résultat est beau.
+
 ## Lexique
 
 | Mot | Sens |

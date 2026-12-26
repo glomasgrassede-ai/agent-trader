@@ -3,6 +3,21 @@
 Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le
 versionnage sémantique.
 
+## [0.5.0] — 2026-12-26
+
+### Ajouté
+
+- **Paper trading, phase 08** : `trader paper start`, `status` et `stop`, outils MCP `paper_status`
+  et `paper_decide` (ADR 0011).
+- Calibration des prévisions et des hypothèses de l'agent.
+- `scripts/paper-decision.sh` et `scripts/install-paper-timer.sh` : une décision par semaine.
+
+### Modifié
+
+- Le coffre dure exactement 365 jours. Il n'avait jamais été ouvert.
+- Outils MCP : `lab_status` donne les stratégies ; `read_journal` remplace `get_runs` et
+  `list_hypotheses`.
+
 ## [0.4.0] — 2026-12-26
 
 ### Ajouté
