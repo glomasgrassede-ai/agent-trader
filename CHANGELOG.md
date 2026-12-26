@@ -3,6 +3,13 @@
 Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le
 versionnage sémantique.
 
+## [0.6.0] — 2026-12-26
+
+### Ajouté
+
+- Le rapport montre la pire et la meilleure année réellement vécues, en dollars, juste après la
+  réponse.
+
 ## [0.5.0] — 2026-12-26
 
 ### Ajouté

@@ -287,8 +287,10 @@ def build(lab: Lab) -> MCPServer:
         periods, param_<name>, year_p10/p50/p90, year_p10_equity (also p50, p90),
         year_loss_probability, year_drop_half_probability. Prefix `hold_` gives buy and hold for
         final_equity, total_return, max_drawdown and every year_ figure. Without run:
-        {next_month_p10}, {next_month_p50}, {next_month_p90}, {independent_months}. Units are
-        included. The engine adds today's market, the one-year scenarios, the test table and the
+        {next_month_p10}, {next_month_p50}, {next_month_p90}, {independent_months},
+        {worst_lived_equity}, {median_lived_equity}, {best_lived_equity}, {lived_loss_share} (real
+        one-year periods of buy and hold). Units are included. The engine adds the worst and best
+        lived years, today's market, the one-year scenarios, the test table and the
         warnings by itself. "paper_trade" needs a cited run that beats buy and hold and passes
         luck_check. An hourly run can take 10 to 30 seconds.
         """

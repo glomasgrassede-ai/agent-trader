@@ -7,6 +7,7 @@ import math
 import numpy as np
 
 from .errors import DataError
+from .metrics import YEAR_DAYS
 from .model import DAY_MS, Candles
 
 FAST_DAYS, SLOW_DAYS, VOLATILITY_DAYS, FORWARD_DAYS = 50, 200, 30, 30
@@ -71,6 +72,33 @@ def current_state(candles: Candles, vault_start: int) -> dict:
             "days": FORWARD_DAYS,
             "same_trend": _followed(past, same, SLOW_DAYS * per_day, per_day),
         },
+    }
+
+
+def lived_years(candles: Candles) -> dict | None:
+    """Toutes les périodes d'un an réellement vécues en gardant le marché, hors frais."""
+    times, close = candles.open_time, candles.close
+    ends = np.searchsorted(times, times + YEAR_DAYS * DAY_MS)
+    starts = np.flatnonzero(ends < len(times))
+    if len(starts) == 0:
+        return None
+    ends = ends[starts]
+    returns = close[ends] / close[starts] - 1
+
+    def year(position: int) -> dict:
+        return {
+            "return": float(returns[position]),
+            "start": int(times[starts[position]]),
+            "end": int(times[ends[position]]),
+        }
+
+    return {
+        "worst": year(int(returns.argmin())),
+        "best": year(int(returns.argmax())),
+        "median_return": float(np.median(returns)),
+        "share_of_loss": float((returns < 0).mean()),
+        "start": int(times[0]),
+        "end": int(times[-1]),
     }
 
 

@@ -4,7 +4,7 @@ Laboratoire local où un agent IA peut analyser un marché, tester des stratégi
 apprendre de ses résultats, **avec de l'argent fictif**. Le moteur calcule, l'agent
 raisonne : aucun chiffre ne vient d'un modèle de langage.
 
-> **Statut** : version `0.5.0`. Tous les outils de la V1 sont construits. Restent 8 semaines
+> **Statut** : version `0.6.0`. Tous les outils de la V1 sont construits. Restent 8 semaines
 > de paper trading, puis le bilan. Suivi :
 > [`docs/V1/README.md`](docs/V1/README.md).
 
