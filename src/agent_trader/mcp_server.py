@@ -18,11 +18,13 @@ from pydantic import Field
 from . import ENGINE_VERSION
 from .errors import LabError
 from .lab import Lab, Request
+from .report import render
 from .strategies import STRATEGIES
 
 Interval = Literal["1h", "4h", "1d"]
 Verdict = Literal["above", "below", "inconclusive"]
 Outcome = Literal["supported", "refuted", "inconclusive"]
+Decision = Literal["do_nothing", "keep_researching", "paper_trade"]
 Symbol = Annotated[str, Field(description="Spot market, e.g. BTCUSDT")]
 Day = Annotated[str | None, Field(description="YYYY-MM-DD, UTC")]
 
@@ -35,7 +37,9 @@ Each new configuration is counted as a trial, and more trials make a lucky resul
 Before trusting a run, call check_robustness and report its warnings.
 BLINDnn markets are real markets with name, dates and price level hidden: never try to identify \
 them. They are the fairest test, because your memory cannot help.
-Recent prices are locked in a vault that only the user can open. Do not look for them elsewhere.
+Recent prices are locked in a vault that only the user can open. Do not look for them elsewhere. \
+analyze_market gives a coarse view of today.
+When the user has a decision to make, finish with write_report and show them its text unchanged.
 "Do nothing" is a valid conclusion. Nothing here is financial advice."""
 
 READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -118,8 +122,12 @@ def build(lab: Lab) -> MCPServer:
         """Trend, volatility, drawdown before `end`, and what followed similar states.
 
         Descriptive, not a forecast. `independent_months` is the honest sample size.
+        The main figures stop at the vault. Without `end`, `today` adds a coarse view of the last
+        candle; if it is `stale`, call sync_data first.
         """
         state = lab.analyze(symbol.upper(), interval, _ms(end))
+        if today := state["today"]:
+            state["today"] = {**today, "as_of": _day(today["as_of"])}
         return _round({**state, "as_of": _day(state["as_of"])})
 
     @tool(WRITE)
@@ -193,8 +201,13 @@ def build(lab: Lab) -> MCPServer:
         return [_hypothesis(item) for item in lab.journal.hypotheses()[:limit]]
 
     @tool(READ)
-    def list_runs(limit: Annotated[int, Field(ge=1, le=100)] = 20) -> list[dict[str, Any]]:
-        """Past runs, newest first, in short form."""
+    def get_runs(
+        run_id: Annotated[str | None, Field(description="One run in full")] = None,
+        limit: Annotated[int, Field(ge=1, le=100)] = 20,
+    ) -> list[dict[str, Any]]:
+        """Past runs, newest first, in short form; or one run in full with `run_id`."""
+        if run_id is not None:
+            return [_run(lab.journal.run(run_id))]
         return [
             {
                 **{key: run[key] for key in ("run_id", "symbol", "interval", "strategy", "params")},
@@ -205,10 +218,40 @@ def build(lab: Lab) -> MCPServer:
             for run in lab.journal.runs()[:limit]
         ]
 
-    @tool(READ)
-    def get_run(run_id: str) -> dict[str, Any]:
-        """One run in full: inputs, result, benchmark, comparison."""
-        return _run(lab.journal.run(run_id))
+    @tool(WRITE)
+    def write_report(
+        question: Annotated[str, Field(description="The user's question, in their words")],
+        decision: Decision,
+        confidence: Annotated[float, Field(ge=0, le=1, description="Your own estimate")],
+        run_ids: Annotated[list[str], Field(min_length=1, max_length=4)],
+        answer: Annotated[str, Field(description="The answer, in one to three plain sentences")],
+        reasons: Annotated[str, Field(description="Why the evidence supports it")],
+        against: Annotated[str, Field(description="Strongest case that your answer is wrong")],
+        unknowns: Annotated[str, Field(description="What the data cannot tell")],
+        change_if: Annotated[str, Field(description="What would change the decision")],
+    ) -> dict[str, Any]:
+        """Write the final decision report, in the user's language. It cannot be edited afterwards.
+
+        Never type a digit or a percentage: the report is refused. Cite engine figures as
+        {r1.name}, where r1 is the first of `run_ids`. Names: capital, final_equity, total_return,
+        max_drawdown, trades, advantage_p10/p50/p90, luck_probability, trials, periods_ahead,
+        periods, param_<name>, year_p10/p50/p90, year_p10_equity (also p50, p90),
+        year_loss_probability, year_drop_half_probability. Prefix `hold_` gives buy and hold for
+        final_equity, total_return, max_drawdown and every year_ figure. Without run:
+        {next_month_p10}, {next_month_p50}, {next_month_p90}, {independent_months}. Units are
+        included. The engine adds today's market, the one-year scenarios, the test table and the
+        warnings by itself. "paper_trade" needs a cited run that beats buy and hold and passes
+        luck_check. An hourly run can take 10 to 30 seconds.
+        """
+        texts = {
+            "answer": answer,
+            "reasons": reasons,
+            "against": against,
+            "unknowns": unknowns,
+            "change_if": change_if,
+        }
+        saved = lab.write_report(question, decision, confidence, run_ids, texts)
+        return {"report_id": saved["report_id"], "text": render(saved)}
 
     return server
 

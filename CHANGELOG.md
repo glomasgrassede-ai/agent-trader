@@ -3,6 +3,20 @@
 Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le
 versionnage sémantique.
 
+## [0.4.0] — 2026-12-26
+
+### Ajouté
+
+- **Analyste et rapport, phase 07** : outil MCP `write_report`, commandes `trader report list` et
+  `trader report show`. Le moteur écrit les chiffres, l'agent les commente (ADR 0010).
+- État actuel du marché, volontairement grossier, dans `trader analyze` et `analyze_market`
+  (ADR 0009).
+- Rôle de contradicteur dans la Skill, et [guide utilisateur](docs/GUIDE-UTILISATEUR.md).
+
+### Modifié
+
+- Outils MCP : `get_runs` remplace `list_runs` et `get_run`, pour rester à 12.
+
 ## [0.3.0] — 2026-12-26
 
 ### Ajouté

@@ -1,0 +1,55 @@
+# Guide utilisateur
+
+Pour lire un rapport sans connaître le trading. Tout se passe avec de l'argent fictif.
+
+## Obtenir un rapport
+
+1. Ouvrez Claude Code dans ce dossier et acceptez le serveur `agent-trader`.
+2. Posez votre question avec vos mots : « J'ai 10 dollars. Que penses-tu du Bitcoin en ce moment ?
+   Fais-moi un rapport. »
+3. Relisez-le plus tard avec `trader report list`, puis `trader report show 1`.
+
+## Le lire en deux minutes
+
+1. **La mauvaise année.** Dans « Un an possible », regardez cette colonne en premier. Si vous ne
+   supporteriez pas ce montant, la réponse est déjà non.
+2. **La ligne « Ne pas investir ».** Est-ce que le reste vaut vraiment ce risque ?
+3. **« Lecture » et « Chance seule ».** « Non concluant » veut dire qu'on ne sait pas, pas que
+   c'est prometteur.
+4. **« Arguments contre ».** Si vous ne pouvez pas les redire avec vos mots, ne décidez pas encore.
+
+## Les trois décisions possibles
+
+| Décision | Sens |
+|---|---|
+| Ne rien faire | Gardez votre situation actuelle. C'est la réponse la plus fréquente. |
+| Chercher encore | Les données ne suffisent pas pour répondre. |
+| Essayer en argent fictif | Un avantage dépasse la chance dans le passé. Il reste à le voir en direct. |
+
+Aucun rapport ne propose d'acheter pour de vrai.
+
+## Lexique
+
+| Mot | Sens |
+|---|---|
+| Acheter et garder | Acheter une fois et ne plus toucher à rien. C'est la référence. |
+| Suivre la tendance | Être investi quand le prix monte depuis un moment, sortir sinon. |
+| P10 | Mauvais cas : 1 fois sur 10, c'est pire. |
+| P50 | Cas du milieu : une fois sur deux c'est mieux, une fois sur deux c'est pire. |
+| P90 | Bon cas : 1 fois sur 10, c'est mieux. |
+| Avance par an | Écart avec « acheter et garder ». Négatif : la méthode fait moins bien. |
+| Pire baisse | Plus forte chute entre un sommet et le creux qui suit. |
+| Volatilité | Force des mouvements de prix, dans les deux sens. |
+| Chance seule | Probabilité d'un résultat aussi bon sans aucun talent. |
+| Run | Un test enregistré, avec un identifiant pour le refaire. |
+| Coffre | Dernière année cachée, pour juger une stratégie une seule fois. |
+
+## Ce que le rapport ne sait pas
+
+- L'avenir. Les années simulées mélangent des morceaux du passé ; le pire peut dépasser tout cela.
+- Votre situation : dettes, épargne, impôts, besoin de cet argent.
+- Les actualités. Le labo ne regarde que les prix.
+- Le détail de la dernière année : il en donne seulement un aperçu, à cause du coffre.
+
+Les phrases sont écrites par une IA et peuvent mal commenter un chiffre juste. En cas de doute, le
+tableau du moteur a raison. Ceci n'est pas un conseil financier.

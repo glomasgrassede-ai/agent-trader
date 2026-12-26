@@ -6,14 +6,15 @@ import hashlib
 import json
 import os
 import sys
-from collections.abc import Mapping
+import time
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import numpy as np
 
-from . import ENGINE_VERSION, blind
-from .analysis import market_state
+from . import ENGINE_VERSION, blind, report
+from .analysis import current_state, market_state
 from .data import quality, sources
 from .data.store import CandleStore
 from .engine import Backtest, Costs, run_backtest
@@ -35,6 +36,8 @@ from .strategies import BuyAndHold, Strategy, resolve
 VAULT_DAYS = 365
 OUTCOMES = ("supported", "refuted", "inconclusive")
 MAX_TEXT = 2000
+MAX_CITED_RUNS = 4
+STALE_DAYS = 2
 
 
 @dataclass(frozen=True)
@@ -111,9 +114,93 @@ class Lab:
         return visible.slice(max(0, len(visible) - limit), len(visible))
 
     def analyze(self, symbol: str, interval: str, end: int | None = None) -> dict:
-        """Décrit le marché avant `end`, au plus tard à la veille du coffre."""
+        """Décrit le marché avant `end`, au plus tard à la veille du coffre.
+
+        Sans `end`, ajoute `today` : l'état actuel, volontairement grossier (ADR 0009)."""
         candles = self.visible_candles(symbol, interval, end, limit=sys.maxsize)
-        return {"symbol": symbol, "interval": interval, **market_state(candles)}
+        today = self.today(symbol, interval) if end is None else None
+        return {"symbol": symbol, "interval": interval, **market_state(candles), "today": today}
+
+    def today(self, symbol: str, interval: str) -> dict | None:
+        if blind.is_blind(symbol):
+            return None
+        candles, _ = self.store.load(symbol, interval)
+        state = current_state(candles, self.vault_start())
+        age = (time.time() * 1000 - state["as_of"]) / DAY_MS
+        return {**state, "age_days": round(age, 1), "stale": age > STALE_DAYS}
+
+    def write_report(
+        self,
+        question: str,
+        decision: str,
+        confidence: float,
+        run_ids: Sequence[str],
+        texts: Mapping[str, str],
+    ) -> dict:
+        """Rapport vérifié et gardé au journal ; les chiffres viennent des runs cités (ADR 0010)."""
+        if decision not in report.DECISIONS:
+            raise UsageError(f"decision doit être l'une de : {', '.join(report.DECISIONS)}")
+        if not 0 <= confidence <= 1:
+            raise UsageError("confidence doit être entre 0 et 1")
+        if set(texts) != set(report.SECTIONS):
+            raise UsageError(f"Sections attendues : {', '.join(report.SECTIONS)}")
+        for name, text in {"question": question, **texts}.items():
+            _check_text(name, text)
+        if not question.replace("\n", " ").isprintable():
+            raise UsageError("question : caractère de contrôle interdit.")
+        if not 1 <= len(set(run_ids)) == len(run_ids) <= MAX_CITED_RUNS:
+            raise UsageError(f"Citez de 1 à {MAX_CITED_RUNS} runs différents")
+        runs = [self.journal.run(run_id) for run_id in run_ids]
+        if len({(run["symbol"], run["capital"]) for run in runs}) > 1:
+            raise UsageError("Les runs cités doivent porter sur le même marché et le même capital")
+        if any(run["comparison"] is None for run in runs):
+            raise RefusedError(
+                "Un run cité couvre moins de 180 jours : trop court pour un rapport."
+            )
+
+        symbol, interval = runs[0]["symbol"], runs[0]["interval"]
+        today = self.today(symbol, interval)
+        if today and today["stale"]:
+            raise DataError(
+                f"Données vieilles de {today['age_days']:.0f} jours : synchronisez {symbol} "
+                f"{interval} avant d'écrire un rapport."
+            )
+        critiques = [self.robustness(run_id) for run_id in run_ids]
+        if decision == "paper_trade" and not any(
+            run["comparison"]["verdict"] == "above" and critique["luck_check"]["passes"]
+            for run, critique in zip(runs, critiques, strict=True)
+        ):
+            raise RefusedError(
+                "Aucun run cité ne montre un avantage qui dépasse la chance (luck_check). "
+                "Choisissez do_nothing ou keep_researching."
+            )
+        followed = today and today["what_followed_before_vault"]["same_trend"]
+        figures = report.market_figures(followed)
+        cited = []
+        for index, (run, critique) in enumerate(zip(runs, critiques, strict=True), 1):
+            values = report.run_figures(run, critique)
+            figures |= {f"r{index}.{name}": value for name, value in values.items()}
+            keys = ("run_id", "strategy", "params", "interval", "start", "end")
+            cited.append(
+                {
+                    **{key: run[key] for key in keys},
+                    "verdict": run["comparison"]["verdict"],
+                    "warnings": [item["text"] for item in critique["warnings"]],
+                    "figures": values,
+                }
+            )
+        filled = {name: report.fill(name, text, figures, symbol) for name, text in texts.items()}
+        return self.journal.add_report(
+            {
+                "symbol": symbol,
+                "question": " ".join(question.split()),
+                "decision": decision,
+                "confidence": confidence,
+                "today": today,
+                "runs": cited,
+                "texts": filled,
+            }
+        )
 
     def create_blind(self, interval: str, rng: np.random.Generator | None = None) -> str:
         """Cache un extrait d'un vrai marché, choisi au hasard, sous un nom neutre."""

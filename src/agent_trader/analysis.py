@@ -21,11 +21,7 @@ def market_state(candles: Candles) -> dict:
     if len(close) <= needed:
         raise DataError(f"Il faut plus de {SLOW_DAYS} jours d'historique pour décrire ce marché")
 
-    slow = _rolling_mean(close, needed)
-    fast = _rolling_mean(close, FAST_DAYS * per_day)
-    # 1 : prix et moyenne courte au-dessus de la longue ; -1 : les deux en dessous.
-    trend = np.where((close > slow) & (fast > slow), 1, 0)
-    trend = np.where((close < slow) & (fast < slow), -1, trend)
+    trend, slow = _trends(close, per_day)
 
     window = VOLATILITY_DAYS * per_day
     returns = np.diff(np.log(close), prepend=np.nan)
@@ -56,6 +52,34 @@ def market_state(candles: Candles) -> dict:
         },
         "time_in_same_trend": float((known_trend == trend[-1]).mean()),
     }
+
+
+def current_state(candles: Candles, vault_start: int) -> dict:
+    """État grossier de la dernière bougie, sans prix ni rendement du coffre (ADR 0009)."""
+    state = market_state(candles)
+    per_day = DAY_MS // candles.step_ms
+    past = candles.before(vault_start).close
+    trend, _ = _trends(past, per_day)
+    same = trend == TRENDS.index(state["trend"]) - 1
+    band = min(int(-state["drawdown_from_peak"] * 10), 9)
+    return {
+        "as_of": state["as_of"],
+        "trend": state["trend"],
+        "volatility_level": state["volatility_level"],
+        "drawdown_from_peak_between": [-(band + 1) / 10, -band / 10],
+        "what_followed_before_vault": {
+            "days": FORWARD_DAYS,
+            "same_trend": _followed(past, same, SLOW_DAYS * per_day, per_day),
+        },
+    }
+
+
+def _trends(close: np.ndarray, per_day: int) -> tuple[np.ndarray, np.ndarray]:
+    slow = _rolling_mean(close, SLOW_DAYS * per_day)
+    fast = _rolling_mean(close, FAST_DAYS * per_day)
+    # 1 : prix et moyenne courte au-dessus de la longue ; -1 : les deux en dessous.
+    trend = np.where((close > slow) & (fast > slow), 1, 0)
+    return np.where((close < slow) & (fast < slow), -1, trend), slow
 
 
 def _rolling_mean(values: np.ndarray, window: int) -> np.ndarray:
