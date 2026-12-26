@@ -107,6 +107,17 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("number", type=int)
     command.set_defaults(run=_report_show)
 
+    paper = commands.add_parser("paper", help="compte fictif en direct")
+    paper_commands = paper.add_subparsers(required=True, metavar="action")
+    command = paper_commands.add_parser("start", help="ouvre un compte, dès la prochaine ouverture")
+    command.add_argument("symbol", type=str.upper)
+    command.add_argument("--capital", type=float, default=10.0)
+    command.set_defaults(run=_paper_start)
+    paper_commands.add_parser("status", help="compte, références et prévisions").set_defaults(
+        run=_paper_status
+    )
+    paper_commands.add_parser("stop", help="arrête le compte actif").set_defaults(run=_paper_stop)
+
     commands.add_parser("mcp", help="serveur MCP en stdio, lancé par un agent")
 
     vault = commands.add_parser("vault", help="période gardée secrète")
@@ -356,6 +367,87 @@ def _reports(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
 def _report_show(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
     payload = lab.journal.report(args.number)
     return payload, render_report(payload)
+
+
+def _paper_start(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    account = lab.start_paper(args.symbol, args.capital)
+    return account, (
+        f"Compte fictif n° {account['account_id']} : {account['capital']:g} $ sur "
+        f"{account['symbol']}, à partir du {_day(account['start'])} à minuit UTC.\n"
+        "Aucun argent réel. L'agent décide avec l'outil paper_decide."
+    )
+
+
+def _paper_status(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    payload = lab.paper_status()
+    return payload, _paper(payload)
+
+
+def _paper_stop(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    payload = lab.stop_paper()
+    return payload, _paper(payload)
+
+
+def _paper(data: dict) -> str:
+    state = f"arrêté le {_day(data['stopped_at'])}" if data["stopped_at"] else "actif"
+    lines = [
+        f"Compte fictif n° {data['account_id']}, {state} : {data['capital']:g} $ sur "
+        f"{data['symbol']}, depuis le {_day(data['start'])}",
+        f"Données au {_day(data['as_of'])}, {data['days']} jours écoulés",
+    ]
+    if data["today"]["stale"] and not data["stopped_at"]:
+        lines.append(f"Données anciennes : trader data sync {data['symbol']}")
+    if agent := data["agent"]:
+        hold, others = data["buy_hold"], data["random"]
+        lines += [
+            "",
+            f"{'':<20}{'agent':>12}{'acheter et garder':>20}",
+            f"{'Capital':<20}{_amount(agent['final_equity']):>12}"
+            f"{_amount(hold['final_equity']):>20}",
+            f"{'Pire baisse':<20}{_percent(agent['max_drawdown']):>12}"
+            f"{_percent(hold['max_drawdown']):>20}",
+            f"{'Ordres (refusés)':<20}{agent['trades']:>8} ({agent['rejected_orders']})"
+            f"{hold['trades']:>16} ({hold['rejected_orders']})",
+            "",
+            f"Part investie : {_share(agent['exposure'])}",
+            f"Fait mieux que {others['beaten_by_agent']} témoins au hasard sur {others['count']}",
+        ]
+        if comparison := data["comparison"]:
+            lines.append(f"Lecture : {VERDICTS[comparison['verdict']]}")
+        else:
+            lines.append("Trop court pour conclure : il faut 180 jours pour une fourchette.")
+    lines += ["", f"Décisions : {len(data['decisions'])}"]
+    for item in data["decisions"][-5:]:
+        target = "ne rien changer" if item["exposure"] is None else _share(item["exposure"])
+        result = {True: "hausse", False: "pas de hausse", None: "à venir"}[item["was_up"]]
+        lines += [
+            f"  {_day(item['execute_at'])} : {target} ; hausse à 7 jours estimée à "
+            f"{_share(item['probability_up'])}, résultat : {result}",
+            f"    {item['reason']}",
+        ]
+    lines += [
+        "",
+        _calibration("Prévisions à 7 jours", data["forecasts"]),
+        _calibration("Hypothèses", data["hypotheses"]),
+    ]
+    return "\n".join(lines)
+
+
+def _calibration(label: str, data: dict) -> str:
+    if data["brier"] is None:
+        return f"{label} : aucune à juger pour l'instant"
+    lines = [
+        f"{label} : {data['count']} jugées, score {data['brier']:.2f} "
+        "(0 parfait, 0.25 comme à pile ou face)"
+    ]
+    if not data["enough"]:
+        lines.append("  Trop peu pour juger la confiance de l'agent.")
+    lines += [
+        f"  annoncé {_share(row['announced'])}, observé {_share(row['observed'])} "
+        f"({row['count']} cas)"
+        for row in data["bins"]
+    ]
+    return "\n".join(lines)
 
 
 def _vault_status(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:

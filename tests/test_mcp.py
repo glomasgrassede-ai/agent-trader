@@ -10,6 +10,7 @@ from test_data import FakeExchange
 
 from agent_trader.lab import Lab, Request
 from agent_trader.mcp_server import _day, build
+from agent_trader.model import DAY_MS
 
 TEXT = "La tendance dure plusieurs semaines."
 IDEA = {
@@ -72,8 +73,8 @@ def test_full_cycle(call, lab):
     assert not failed
     assert {"run_id", "seed", "engine_version", "trials"} <= set(run)
     assert set(run["comparison"]["annual_advantage"]) == {"p10", "p50", "p90"}
-    assert call("get_runs", run_id=run["run_id"])[1][0]["result"] == run["result"]
-    assert [item["run_id"] for item in call("get_runs")[1]] == [run["run_id"]]
+    assert call("read_journal", run_id=run["run_id"])[1]["run"]["result"] == run["result"]
+    assert [item["run_id"] for item in call("read_journal")[1]["runs"]] == [run["run_id"]]
     failed, done = call(
         "conclude_hypothesis",
         hypothesis_id=idea["hypothesis_id"],
@@ -82,7 +83,7 @@ def test_full_cycle(call, lab):
     )
     assert not failed
     assert done["concluded_at"]
-    assert call("list_hypotheses")[1] == [done]
+    assert call("read_journal")[1]["hypotheses"] == [done]
 
 
 def test_no_test_without_a_hypothesis(call, lab):
@@ -106,8 +107,8 @@ def test_vault_prices_never_leave(call, lab):
     lab.open_vault(Request("BTCUSDT", "cash", {}))
     result = lab.journal.vault()["result"]
     assert call("lab_status")[1]["vault"] == {"starts": _day(start), "opened_by_user": True}
-    assert call("get_runs")[1] == []
-    assert call("get_runs", run_id=result["run_id"])[0]
+    assert call("read_journal")[1]["runs"] == []
+    assert call("read_journal", run_id=result["run_id"])[0]
 
 
 def test_report_and_today(call, lab, monkeypatch):
@@ -139,6 +140,27 @@ def test_report_and_today(call, lab, monkeypatch):
     for name in ("capital", "trades", "periods", "luck_probability", "year_drop_half_probability"):
         assert name in description
         assert name in figures
+
+
+def test_paper_account(call, lab):
+    assert "trader paper start" in call("paper_status")[1]
+    lab.start_paper("BTCUSDT", 10)
+    failed, saved = call("paper_decide", exposure=1, probability_up=0.5, reason=TEXT)
+    assert not failed
+    assert saved["execute_at"].endswith("T00:00Z")
+    failed, status = call("paper_status")
+    assert not failed
+    assert status["agent"] is None
+    assert status["decisions"][0]["execute_at"] == saved["execute_at"][:10]
+    lab.fetch.candles = random_walk(1010, seed=4)
+    lab.fetch.now += 5 * DAY_MS
+    call("sync_data", symbol="BTCUSDT")
+    failed, status = call("paper_status")
+    assert not failed
+    assert status["price_index"][0][1] == 100
+    assert status["orders"][0]["side"] == "buy"
+    names = {tool.name for tool in tools(lab)}
+    assert not {name for name in names if "start" in name or "stop" in name}
 
 
 def test_errors_reach_the_agent(call):

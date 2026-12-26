@@ -4,8 +4,8 @@ Laboratoire local où un agent IA peut analyser un marché, tester des stratégi
 apprendre de ses résultats, **avec de l'argent fictif**. Le moteur calcule, l'agent
 raisonne : aucun chiffre ne vient d'un modèle de langage.
 
-> **Statut** : version `0.4.0`. Données, moteur, évaluation, accès des agents, outils
-> d'analyse et rapport sont construits. Le paper trading reste à faire. Suivi :
+> **Statut** : version `0.5.0`. Tous les outils de la V1 sont construits. Restent 8 semaines
+> de paper trading, puis le bilan. Suivi :
 > [`docs/V1/README.md`](docs/V1/README.md).
 
 Ceci n'est pas un conseil en investissement. Un bon résultat passé ne garantit rien.
@@ -24,6 +24,8 @@ Ceci n'est pas un conseil en investissement. Un bon résultat passé ne garantit
   l'histoire du Bitcoin.
 - **Rapport d'aide à la décision** : scénarios, risques et arguments contre. L'agent ne peut pas y
   taper un chiffre : le moteur les écrit.
+- **Paper trading** : l'agent décide en direct, avant de connaître la suite, et ses prévisions sont
+  jugées 7 jours plus tard.
 - **Coffre** : les 365 derniers jours connus au départ sont cachés et ne servent qu'une fois.
 - **Reproductible** : mêmes entrées, mêmes chiffres, même identifiant de run.
 
@@ -48,6 +50,8 @@ uv run trader backtest BTCUSDT --strategy sma_cross --set fast=20 --set slow=100
 | `trader robustness <id>` | Critique un run |
 | `trader analyze BTCUSDT` | Tendance, volatilité, baisse en cours ; aperçu grossier d'aujourd'hui |
 | `trader report list`, `trader report show 1` | Rapports de l'analyste |
+| `trader paper start BTCUSDT --capital 10` | Ouvre un compte fictif en direct |
+| `trader paper status`, `trader paper stop` | Suit ou arrête ce compte |
 | `trader blind create`, `trader blind reveal BLIND01` | Crée un marché anonyme, puis le dévoile |
 | `trader runs list`, `trader runs show <id>` | Journal des essais |
 | `trader vault status` | État du coffre |
@@ -71,6 +75,14 @@ L'agent écrit son hypothèse, la teste, cherche ce qui lui donnerait tort, puis
 les coûts. Un autre client MCP peut lancer `uv run --no-sync trader mcp` depuis ce dossier.
 
 Ce que l'agent lit est envoyé à son propre fournisseur d'IA.
+
+## Décision chaque semaine
+
+```bash
+uv run trader paper start BTCUSDT   # compte fictif, une seule fois
+scripts/paper-decision.sh           # une décision maintenant, 0,50 $ d'IA au plus
+scripts/install-paper-timer.sh      # une décision chaque lundi à 18 h (Linux, systemd)
+```
 
 ## Lire un résultat
 

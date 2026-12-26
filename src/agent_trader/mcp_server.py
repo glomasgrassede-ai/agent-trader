@@ -40,12 +40,17 @@ them. They are the fairest test, because your memory cannot help.
 Recent prices are locked in a vault that only the user can open. Do not look for them elsewhere. \
 analyze_market gives a coarse view of today.
 When the user has a decision to make, finish with write_report and show them its text unchanged.
+For a live paper decision: sync_data, paper_status, then paper_decide once.
 "Do nothing" is a valid conclusion. Nothing here is financial advice."""
 
 READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
 NETWORK = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=True
+)
+
+NETWORK_WRITE = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
 )
 
 
@@ -68,7 +73,7 @@ def build(lab: Lab) -> MCPServer:
 
     @tool(READ)
     def lab_status() -> dict[str, Any]:
-        """Local markets, vault start date, number of trials so far. Call this first."""
+        """Local markets, strategies with bounds, vault start, trials so far. Call this first."""
         vault = lab.journal.vault()
         return {
             "engine_version": ENGINE_VERSION,
@@ -76,6 +81,17 @@ def build(lab: Lab) -> MCPServer:
             "vault": vault
             and {"starts": _day(vault["start"]), "opened_by_user": vault["opened_at"] is not None},
             "trials": lab.journal.trial_count(),
+            "strategies": [
+                {
+                    "name": spec.name,
+                    "description": spec.description,
+                    "params": {
+                        param.name: {"default": param.default, "min": param.low, "max": param.high}
+                        for param in spec.params
+                    },
+                }
+                for spec in STRATEGIES.values()
+            ],
         }
 
     @tool(NETWORK)
@@ -83,21 +99,6 @@ def build(lab: Lab) -> MCPServer:
         """Download or update candles from Binance. The first 1h sync can take minutes."""
         payload = lab.sync(symbol.upper(), interval)
         return {"added": payload["added"], **_market(payload)}
-
-    @tool(READ)
-    def list_strategies() -> list[dict[str, Any]]:
-        """Available strategies with parameter defaults and bounds."""
-        return [
-            {
-                "name": spec.name,
-                "description": spec.description,
-                "params": {
-                    param.name: {"default": param.default, "min": param.low, "max": param.high}
-                    for param in spec.params
-                },
-            }
-            for spec in STRATEGIES.values()
-        ]
 
     @tool(READ)
     def get_candles(
@@ -147,7 +148,7 @@ def build(lab: Lab) -> MCPServer:
     def run_backtest(
         hypothesis_id: int,
         symbol: Symbol,
-        strategy: Annotated[str, Field(description="Name from list_strategies")],
+        strategy: Annotated[str, Field(description="Name from lab_status")],
         params: dict[str, float] | None = None,
         interval: Interval = "1d",
         capital: Annotated[float, Field(gt=0)] = 10.0,
@@ -196,27 +197,75 @@ def build(lab: Lab) -> MCPServer:
         return _hypothesis(lab.conclude(hypothesis_id, outcome, explanation))
 
     @tool(READ)
-    def list_hypotheses(limit: Annotated[int, Field(ge=1, le=50)] = 10) -> list[dict[str, Any]]:
-        """Past hypotheses, newest first. Read them before proposing a similar one."""
-        return [_hypothesis(item) for item in lab.journal.hypotheses()[:limit]]
+    def read_journal(
+        run_id: Annotated[str | None, Field(description="One run in full")] = None,
+        limit: Annotated[int, Field(ge=1, le=50)] = 15,
+    ) -> dict[str, Any]:
+        """Past hypotheses and runs, newest first; or one run in full with `run_id`.
+
+        Read it before proposing a hypothesis: a similar one may be closed already.
+        """
+        if run_id is not None:
+            return {"run": _run(lab.journal.run(run_id))}
+        return {
+            "hypotheses": [_hypothesis(item) for item in lab.journal.hypotheses()[:limit]],
+            "runs": [_short_run(run) for run in lab.journal.runs()[:limit]],
+        }
 
     @tool(READ)
-    def get_runs(
-        run_id: Annotated[str | None, Field(description="One run in full")] = None,
-        limit: Annotated[int, Field(ge=1, le=100)] = 20,
-    ) -> list[dict[str, Any]]:
-        """Past runs, newest first, in short form; or one run in full with `run_id`."""
-        if run_id is not None:
-            return [_run(lab.journal.run(run_id))]
-        return [
+    def paper_status() -> dict[str, Any]:
+        """Live paper account: result against buy and hold and random traders, past decisions,
+        forecast calibration, coarse state of today's market.
+
+        `price_index` rows are [day, open, high, low, close], 100 at the account's start; real
+        prices are hidden. `comparison` stays null for 180 days: before that, prove nothing.
+        """
+        state = lab.paper_status()
+        for item in state["decisions"]:
+            item["execute_at"] = _day(item["execute_at"])
+            item["recorded_at"] = _time(item["recorded_at"])
+        state["decisions"] = state["decisions"][-20:]
+        if state["agent"]:
+            state["orders"] = [
+                {**order, "time": _day(order["time"])} for order in state["orders"][-20:]
+            ]
+            state["price_index"] = [[_day(row[0]), *row[1:]] for row in state["price_index"][-60:]]
+        if today := state["today"]:
+            state["today"] = {**today, "as_of": _day(today["as_of"])}
+        stopped = state["stopped_at"]
+        return _round(
             {
-                **{key: run[key] for key in ("run_id", "symbol", "interval", "strategy", "params")},
-                "period": [_day(run["start"]), _day(run["end"])],
-                "total_return": _round(run["result"]["total_return"]),
-                "verdict": run["comparison"] and run["comparison"]["verdict"],
+                **state,
+                "start": _day(state["start"]),
+                "as_of": _day(state["as_of"]),
+                "stopped_at": stopped and _time(stopped),
             }
-            for run in lab.journal.runs()[:limit]
-        ]
+        )
+
+    @tool(NETWORK_WRITE)
+    def paper_decide(
+        exposure: Annotated[
+            float | None,
+            Field(ge=0, le=1, description="Share of capital to hold; null keeps the position"),
+        ],
+        probability_up: Annotated[
+            float,
+            Field(ge=0, le=1, description="Chance the price is higher 7 days after execution"),
+        ],
+        reason: Annotated[str, Field(description="Why, and what would prove you wrong")],
+    ) -> dict[str, Any]:
+        """Record one live decision with paper money. It is final.
+
+        It runs at the next daily open (00:00 UTC), one decision per open. Orders under the
+        exchange minimum (about 5 USDT) are rejected. `probability_up` is scored later: 0.5 is the
+        honest answer when you do not know.
+        """
+        saved = lab.decide_paper(exposure, probability_up, reason)
+        times = {
+            "execute_at": _time(saved["execute_at"]),
+            "recorded_at": _time(saved["recorded_at"]),
+        }
+        return {**saved, **times}
 
     @tool(WRITE)
     def write_report(
@@ -262,6 +311,15 @@ def serve(lab: Lab) -> None:
 
 def _run(run: dict) -> dict[str, Any]:
     return _round({**run, "start": _day(run["start"]), "end": _day(run["end"])})
+
+
+def _short_run(run: dict) -> dict[str, Any]:
+    return {
+        **{key: run[key] for key in ("run_id", "symbol", "interval", "strategy", "params")},
+        "period": [_day(run["start"]), _day(run["end"])],
+        "total_return": _round(run["result"]["total_return"]),
+        "verdict": run["comparison"] and run["comparison"]["verdict"],
+    }
 
 
 def _hypothesis(item: dict) -> dict[str, Any]:

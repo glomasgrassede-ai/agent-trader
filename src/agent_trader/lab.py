@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import sys
 import time
@@ -13,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import ENGINE_VERSION, blind, report
+from . import ENGINE_VERSION, blind, paper, report
 from .analysis import current_state, market_state
 from .data import quality, sources
 from .data.store import CandleStore
@@ -356,9 +357,95 @@ class Lab:
                 "Le coffre a déjà été ouvert. Son résultat reste lisible avec : trader vault status"
             )
         candles, instrument = self.store.load(request.symbol, request.interval)
+        candles = candles.before(vault["start"] + VAULT_DAYS * DAY_MS)
         result = self._evaluate(request, candles, instrument, vault["start"])
         self.journal.open_vault(result)
         return {**result, "trials": self.journal.trial_count()}
+
+    def start_paper(self, symbol: str, capital: float) -> dict:
+        """Ouvre un compte fictif, qui commence à la prochaine ouverture (ADR 0011)."""
+        if blind.is_blind(symbol):
+            raise UsageError("Un marché anonyme n'a pas de prix en direct.")
+        if not (math.isfinite(capital) and capital > 0):
+            raise UsageError("Le capital doit être positif")
+        self.sync(symbol, paper.INTERVAL)
+        _, instrument = self.store.load(symbol, paper.INTERVAL)
+        now = sources.binance_time(self.fetch)
+        content = {
+            "symbol": symbol,
+            "capital": float(capital),
+            "start": paper.next_open(now),
+            "costs": asdict(Costs()),
+            "instrument": asdict(instrument),
+            "engine_version": ENGINE_VERSION,
+            "seed": Request.seed,
+        }
+        return self.journal.add_paper_account(content, now)
+
+    def stop_paper(self) -> dict:
+        account = self._active_account()
+        self.journal.stop_paper_account(account["account_id"], sources.binance_time(self.fetch))
+        return self.paper_status()
+
+    def decide_paper(self, exposure: float | None, probability_up: float, reason: str) -> dict:
+        """Enregistre une décision définitive, exécutée à la prochaine ouverture."""
+        if exposure is not None and not 0 <= exposure <= 1:
+            raise UsageError("exposure doit être entre 0 et 1, ou absent pour ne rien changer")
+        if not 0 <= probability_up <= 1:
+            raise UsageError("probability_up doit être entre 0 et 1")
+        _check_text("reason", reason)
+        account = self._active_account()
+        candles, _ = self.store.load(account["symbol"], paper.INTERVAL)
+        now = sources.binance_time(self.fetch)
+        execute_at = paper.next_open(now)
+        if int(candles.open_time[-1]) + 2 * DAY_MS < execute_at:
+            raise DataError(
+                f"La dernière bougie manque : synchronisez {account['symbol']} 1d, relisez le "
+                "compte, puis décidez."
+            )
+        content = {"exposure": exposure, "probability_up": probability_up, "reason": reason}
+        self.journal.add_paper_decision(account["account_id"], execute_at, now, content)
+        return {"execute_at": execute_at, "recorded_at": now, **content}
+
+    def paper_status(self) -> dict:
+        """Compte actif, ou le dernier arrêté, rejoué par le moteur."""
+        accounts = self.journal.paper_accounts()
+        if not accounts:
+            raise DataError("Aucun compte fictif. L'utilisateur l'ouvre avec : trader paper start")
+        account = accounts[0]
+        candles, _ = self.store.load(account["symbol"], paper.INTERVAL)
+        if account["stopped_at"] is not None:
+            candles = candles.before(account["stopped_at"])
+        as_of = int(candles.open_time[-1]) + DAY_MS
+        decisions = self.journal.paper_decisions(account["account_id"])
+        keys = ("account_id", "symbol", "capital", "start", "stopped_at", "engine_version")
+        return {
+            **{key: account[key] for key in keys},
+            "accounts_so_far": len(accounts),
+            "as_of": as_of,
+            "today": self.today(account["symbol"], paper.INTERVAL),
+            **paper.replay(account, decisions, candles),
+            "hypotheses": self._hypothesis_calibration(),
+        }
+
+    def _active_account(self) -> dict:
+        accounts = self.journal.paper_accounts()
+        if not accounts or accounts[0]["stopped_at"] is not None:
+            raise RefusedError(
+                "Aucun compte fictif actif. L'utilisateur l'ouvre avec : trader paper start"
+            )
+        return accounts[0]
+
+    def _hypothesis_calibration(self) -> dict:
+        """Confiance annoncée face aux conclusions ; `inconclusive` ne juge pas l'agent."""
+        judged = {"supported": True, "refuted": False}
+        return paper.calibration(
+            [
+                (item["confidence"], judged[item["conclusion"]["outcome"]])
+                for item in self.journal.hypotheses()
+                if item["conclusion"] and item["conclusion"]["outcome"] in judged
+            ]
+        )
 
     def vault_start(self) -> int:
         return self._vault()["start"]

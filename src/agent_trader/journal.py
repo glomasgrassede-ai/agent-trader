@@ -50,6 +50,21 @@ CREATE TABLE IF NOT EXISTS reports (
     created_at INTEGER NOT NULL,
     content TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS paper_accounts (
+    id INTEGER PRIMARY KEY,
+    created_at INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    stopped_at INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_account
+    ON paper_accounts ((stopped_at IS NULL)) WHERE stopped_at IS NULL;
+CREATE TABLE IF NOT EXISTS paper_decisions (
+    account_id INTEGER NOT NULL REFERENCES paper_accounts (id),
+    execute_at INTEGER NOT NULL,
+    recorded_at INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    PRIMARY KEY (account_id, execute_at)
+);
 COMMIT;
 """
 
@@ -166,6 +181,67 @@ class Journal:
             rows = db.execute("SELECT id, created_at, content FROM reports ORDER BY id DESC")
             return [
                 {"report_id": row[0], "created_at": row[1], **json.loads(row[2])} for row in rows
+            ]
+
+    def add_paper_account(self, content: dict, now_ms: int) -> dict:
+        with self._open() as db:
+            try:
+                db.execute(
+                    "INSERT INTO paper_accounts (created_at, content) VALUES (?, ?)",
+                    (now_ms, json.dumps(content)),
+                )
+            except sqlite3.IntegrityError:
+                raise RefusedError(
+                    "Un compte fictif est déjà actif. Arrêtez-le d'abord : trader paper stop"
+                ) from None
+        return self.paper_accounts()[0]
+
+    def paper_accounts(self) -> list[dict]:
+        """Tous les comptes, le plus récent d'abord ; un seul peut être actif."""
+        with self._open() as db:
+            rows = db.execute(
+                "SELECT id, created_at, stopped_at, content FROM paper_accounts ORDER BY id DESC"
+            )
+            return [
+                {
+                    "account_id": row[0],
+                    "created_at": row[1],
+                    "stopped_at": row[2],
+                    **json.loads(row[3]),
+                }
+                for row in rows
+            ]
+
+    def stop_paper_account(self, account_id: int, now_ms: int) -> None:
+        with self._open() as db:
+            db.execute(
+                "UPDATE paper_accounts SET stopped_at = ? WHERE id = ? AND stopped_at IS NULL",
+                (now_ms, account_id),
+            )
+
+    def add_paper_decision(
+        self, account_id: int, execute_at: int, recorded_at: int, content: dict
+    ) -> None:
+        with self._open() as db:
+            try:
+                db.execute(
+                    "INSERT INTO paper_decisions VALUES (?, ?, ?, ?)",
+                    (account_id, execute_at, recorded_at, json.dumps(content)),
+                )
+            except sqlite3.IntegrityError:
+                raise RefusedError(
+                    "Une décision est déjà enregistrée pour cette ouverture. Elle est définitive."
+                ) from None
+
+    def paper_decisions(self, account_id: int) -> list[dict]:
+        with self._open() as db:
+            rows = db.execute(
+                "SELECT execute_at, recorded_at, content FROM paper_decisions "
+                "WHERE account_id = ? ORDER BY execute_at",
+                (account_id,),
+            )
+            return [
+                {"execute_at": row[0], "recorded_at": row[1], **json.loads(row[2])} for row in rows
             ]
 
     def add_blind_market(self, symbol: str, interval: str, start_ms: int) -> int:

@@ -33,6 +33,15 @@ Mesure du 2026-12-26 sur données réelles, `sma_cross`, moteur 0.2.0, une seule
 | `check_robustness`, 1 jour | 0,5 s | 3 s |
 | `check_robustness`, 1 h | 7,3 s | 30 s |
 
+## Compte fictif
+
+Mesure du 2026-12-26, médiane de 3 relectures avec les 100 témoins, une décision par semaine :
+
+| Durée du compte | Relecture | Plafond |
+|---|---|---|
+| 8 semaines | 0,2 s | 1 s |
+| 1 an | 1,3 s | 5 s |
+
 ## Réseau
 
 Une seule mesure, sur la connexion de l'utilisateur, très variable :
