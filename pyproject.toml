@@ -1,6 +1,6 @@
 [project]
 name = "agent-trader"
-version = "0.7.0"
+version = "0.8.0"
 description = "Laboratoire de trading simulé pour agents IA : le moteur calcule, l'agent raisonne."
 readme = "README.md"
 requires-python = ">=3.11"

@@ -38,13 +38,14 @@ export function lineChart({ title, rows, series, band, format, day, log = false 
   const values = rows.flatMap((row) => columns.map((column) => row[column]));
   let low = Math.min(...values), high = Math.max(...values);
   if (log) { low *= 0.85; high *= 1.15; } else {
-    const margin = Math.max((high - low) * 0.08, high * 0.005);
+    const margin = Math.max((high - low) * 0.08, high * 0.0005);
     low -= margin; high += margin;
   }
   const scale = log ? Math.log : (value) => value;
   const marks = ticks(low, high, log);
-  const digits = marks.length > 1 && marks[1] - marks[0] < 1 ? 2 : 0;
-  const label = (value) => `${value.toLocaleString("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: 2 })} $`;
+  const gap = marks.length > 1 ? marks[1] - marks[0] : 1;
+  const digits = log || gap >= 1 ? 0 : Math.max(2, Math.ceil(-Math.log10(gap) - 1e-9));
+  const label = (value) => `${value.toLocaleString("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: Math.max(2, digits) })} $`;
   const left = 12 + Math.max(...marks.map((mark) => label(mark).length)) * 7;
   const [begin, end] = [rows[0][0], rows.at(-1)[0]];
 

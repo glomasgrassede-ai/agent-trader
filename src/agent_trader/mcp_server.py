@@ -24,6 +24,7 @@ from . import ENGINE_VERSION
 from .errors import LabError
 from .lab import Lab, Request
 from .report import render
+from .sprint import MAX_WAIT, Sprint
 from .strategies import STRATEGIES
 
 Interval = Literal["1h", "4h", "1d"]
@@ -326,6 +327,55 @@ def build(lab: Lab) -> MCPServer:
         }
         saved = lab.write_report(question, decision, confidence, run_ids, texts)
         return {"report_id": saved["report_id"], "text": render(saved)}
+
+    return server
+
+
+Why = Annotated[
+    str, Field(description="Why, in one or two plain sentences. The user reads it live.")
+]
+
+
+def build_sprint(sprint: Sprint) -> MCPServer:
+    """Serveur d'un seul défi (ADR 0013), sans aucun outil du labo."""
+    server = MCPServer("defi", version=ENGINE_VERSION)
+
+    def tool(function: Callable) -> Callable:
+        @functools.wraps(function)
+        def call(*args, **kwargs):
+            try:
+                return function(*args, **kwargs)
+            except LabError as error:
+                raise ToolError(str(error)) from error
+
+        server.tool(annotations=NETWORK_WRITE)(call)
+        return function
+
+    @tool
+    def market() -> dict[str, Any]:
+        """Live price as an index (100 at the start), 30 one-minute candles, your account.
+
+        The clock starts at the first call.
+        """
+        return sprint.market()
+
+    @tool
+    def buy(reason: Why) -> dict[str, Any]:
+        """Put all the paper cash in at the live ask price, costs included."""
+        return sprint.buy(reason)
+
+    @tool
+    def sell(reason: Why) -> dict[str, Any]:
+        """Sell everything at the live bid price, costs included."""
+        return sprint.sell(reason)
+
+    @tool
+    def wait(
+        seconds: Annotated[int, Field(ge=5, le=MAX_WAIT)],
+        thought: Annotated[str, Field(description="What you see and what you are waiting for")],
+    ) -> dict[str, Any]:
+        """Wait, then return the market. Time really passes."""
+        return sprint.wait(seconds, thought)
 
     return server
 

@@ -12,7 +12,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 
-from . import paper
+from . import paper, sprint
 from .analysis import lived_years
 from .errors import DataError, LabError, UsageError
 from .lab import Lab
@@ -23,7 +23,7 @@ HOST = "127.0.0.1"
 OWNER = "user"
 MARKET = "BTCUSDT"
 MAX_BODY = 10_000
-CALLS, RUNS = 150, 30
+CALLS, RUNS, SPRINTS = 150, 30, 10
 ASSETS = {
     "/app.js": ("app.js", "text/javascript"),
     "/chart.js": ("chart.js", "text/javascript"),
@@ -46,7 +46,22 @@ class WebUI:
 
     def pulse(self) -> dict:
         """Léger : appelé toutes les deux secondes."""
-        return {"version": self._version(), "calls": self.lab.journal.agent_calls(CALLS)}
+        return {
+            "version": self._version(),
+            "calls": self.lab.journal.agent_calls(CALLS),
+            "sprint": self.lab.journal.sprint_version(),
+        }
+
+    def sprints(self) -> dict:
+        """Défis récents. L'état interne, qui contient le vrai prix, ne sort pas."""
+        journal = self.lab.journal
+        items = journal.sprints()[:SPRINTS]
+        for item in items:
+            item["events"] = [
+                {key: value for key, value in event.items() if key != "state"}
+                for event in journal.sprint_events(item["sprint_id"])
+            ]
+        return {"models": sprint.MODELS, "items": items}
 
     def state(self) -> dict:
         version = self._version()
@@ -132,6 +147,20 @@ class WebUI:
             return self.lab.decide_paper(
                 exposure, _number(body, "probability_up"), reason.strip(), OWNER
             )
+        if name == "sprint_start":
+            item = sprint.create(
+                self.lab.journal,
+                _number(body, "capital"),
+                _number(body, "goal"),
+                int(_number(body, "minutes")),
+                str(body.get("model")),
+                _number(body, "budget"),
+            )
+            sprint.launch(self.lab.home, item["sprint_id"])
+            return {"sprint_id": item["sprint_id"], "minutes": item["minutes"]}
+        if name == "sprint_stop":
+            self.lab.journal.stop_sprint(int(_number(body, "sprint_id")))
+            return {"stopped": True}
         raise UsageError(f"Action inconnue : {name}")
 
 
@@ -161,6 +190,8 @@ def create_server(lab: Lab, port: int) -> ThreadingHTTPServer:
                 self._json(ui.pulse)
             elif self.path == "/api/state" and self._allowed():
                 self._json(ui.state)
+            elif self.path == "/api/sprints" and self._allowed():
+                self._json(ui.sprints)
             elif not self.path.startswith("/api/"):
                 self._send(HTTPStatus.NOT_FOUND, "text/plain", b"")
 

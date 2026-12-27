@@ -7,6 +7,7 @@ import json
 import sys
 from datetime import UTC, datetime
 
+from . import sprint
 from .engine import Costs
 from .errors import LabError, RefusedError, UsageError
 from .lab import Lab, Request
@@ -122,6 +123,24 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--port", type=int, default=8765)
     command.add_argument("--no-open", action="store_true", help="ne pas ouvrir le navigateur")
     command.set_defaults(run=_ui)
+
+    sprints = commands.add_parser("sprint", help="défi court en direct, argent fictif")
+    sprints_commands = sprints.add_subparsers(required=True, metavar="action")
+    command = sprints_commands.add_parser("start", help="confie un défi à Claude Code")
+    command.add_argument("--capital", type=float, default=10.0)
+    command.add_argument("--goal", type=float, default=1.0, help="objectif, en pourcentage")
+    command.add_argument("--minutes", type=int, default=60)
+    command.add_argument("--model", choices=sprint.MODELS, default="sonnet")
+    command.add_argument("--budget", type=float, default=2.0, help="dollars d'IA au plus")
+    command.set_defaults(run=_sprint_start)
+    sprints_commands.add_parser("list", help="tous les défis").set_defaults(run=_sprint_list)
+    for name, help_text, run in (
+        ("run", "exécute un défi déjà créé", _sprint_run),
+        ("serve", "serveur MCP d'un défi, lancé par `run`", _sprint_serve),
+    ):
+        command = sprints_commands.add_parser(name, help=help_text)
+        command.add_argument("number", type=int)
+        command.set_defaults(run=run)
 
     commands.add_parser("mcp", help="serveur MCP en stdio, lancé par un agent")
 
@@ -372,6 +391,59 @@ def _reports(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
 def _report_show(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
     payload = lab.journal.report(args.number)
     return payload, render_report(payload)
+
+
+def _sprint_start(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    item = sprint.create(
+        lab.journal, args.capital, args.goal / 100, args.minutes, args.model, args.budget
+    )
+    print(
+        f"Défi n° {item['sprint_id']} lancé pour {item['minutes']} minutes. "
+        "Suivez-le en direct : trader ui",
+        file=sys.stderr,
+        flush=True,
+    )
+    ended = sprint.run(lab.journal, lab.home, item["sprint_id"])
+    return ended, _sprint_line(ended)
+
+
+def _sprint_run(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    ended = sprint.run(lab.journal, lab.home, args.number)
+    return ended, _sprint_line(ended)
+
+
+def _sprint_serve(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    from .mcp_server import build_sprint
+
+    build_sprint(sprint.Sprint(lab.journal, args.number)).run(transport="stdio")
+    raise SystemExit(0)
+
+
+def _sprint_list(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    items = lab.journal.sprints()
+    return items, "\n".join(_sprint_line(item) for item in items) or "Aucun défi."
+
+
+def _sprint_line(item: dict) -> str:
+    result = item["result"] or {}
+    line = (
+        f"Défi n° {item['sprint_id']}, {_day(item['created_at'])}, {item['model']} : "
+        f"{item['capital']:.2f} $, objectif {_percent(item['goal'])} en {item['minutes']} minutes"
+    )
+    if item["ended_at"] is None:
+        return f"{line}\n    en cours"
+    if "final" not in result:
+        return f"{line}\n    {result.get('error', MISSING)}"
+    line += f"\n    résultat {result['final']:.2f} $ en {result['orders']} ordres, " + (
+        "objectif atteint" if result["reached"] else "objectif manqué"
+    )
+    if "hold" in result:
+        line += (
+            f"\n    acheter et garder : {result['hold']:.2f} $ ; sur "
+            f"{result['random_count']} joueurs au hasard, {result['random_beaten']} moins bien "
+            f"et {result['random_ahead']} mieux"
+        )
+    return line
 
 
 def _ui(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:

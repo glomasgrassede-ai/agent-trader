@@ -3,6 +3,15 @@
 Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le
 versionnage sémantique.
 
+## [0.8.0] — 2026-12-27
+
+### Ajouté
+
+- **Défi en direct** : `trader sprint start` ou l'écran « Défi » confie une somme fictive à Haiku,
+  Sonnet ou Opus, avec un objectif et une durée de 5 à 120 minutes (ADR 0013).
+- Raisons de l'agent montrées en direct, puis comparaison avec « acheter et garder » et 100 joueurs
+  au hasard.
+
 ## [0.7.0] — 2026-12-27
 
 ### Ajouté
