@@ -20,8 +20,9 @@ Décisions : [ADR 0001](../adr/0001-moteur-calcule-agent-raisonne.md) (moteur),
 [ADR 0009](../adr/0009-etat-actuel-sans-ouvrir-le-coffre.md) (état actuel),
 [ADR 0010](../adr/0010-rapport-par-references.md) (rapport),
 [ADR 0011](../adr/0011-paper-trading-rejouable.md) (compte fictif),
-[ADR 0012](../adr/0012-interface-locale.md) (interface) et
-[ADR 0013](../adr/0013-defis-en-direct.md) (défis).
+[ADR 0012](../adr/0012-interface-locale.md) (interface),
+[ADR 0013](../adr/0013-defis-en-direct.md) (défis) et
+[ADR 0014](../adr/0014-carnet-de-lecons.md) (leçons).
 
 ## Par où commencer
 
@@ -42,6 +43,7 @@ Décisions : [ADR 0001](../adr/0001-moteur-calcule-agent-raisonne.md) (moteur),
 | [07 — Analyste et rapport](07-analyste-et-rapport/README.md) | **livrée** (2026-12-26), jalon C à valider par l'utilisateur | État actuel, rapport vérifié, contradicteur, [guide](../GUIDE-UTILISATEUR.md) |
 | [08 — Paper trading](08-paper-trading/README.md) | **outil livré** (2026-12-26), jalon D : 8 semaines à courir | Compte fictif en direct, prévisions jugées, lanceur hebdomadaire, interface `trader ui`, défis en direct |
 | [09 — Bilan et passage au réel](09-bilan-et-passage-au-reel/README.md) | à faire | Décision de l'utilisateur |
+| [10 — Apprentissage](10-apprentissage/README.md) | **carnet livré** (2026-12-27), deuxième agent à décider | Bilans, leçons tirées au sort et jugées, écran « Leçons » |
 
 ## Règle d'or
 

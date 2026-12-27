@@ -133,6 +133,16 @@ def test_sprints_from_the_page(ask, lab, monkeypatch):
     assert lab.journal.sprint(1)["stop_requested"]
 
 
+def test_the_user_refuses_a_lesson(ask, lab):
+    lab.journal.add_lesson({"text": "Attendre moins longtemps.", "measure": "fees", "sprint_id": 1})
+    before = ask("GET", "/api/pulse")[1]["sprint"]
+    assert ask("GET", "/api/sprints")[1]["lessons"][0]["status"] == "testing"
+    assert ask("POST", "/api/lesson_refuse", {"lesson_id": 1})[0] == 200
+    assert ask("POST", "/api/lesson_refuse", {"lesson_id": 1})[0] == 409
+    assert ask("GET", "/api/sprints")[1]["lessons"][0]["status"] == "refused"
+    assert ask("GET", "/api/pulse")[1]["sprint"] != before
+
+
 def test_market_history_stops_at_the_vault(ask, lab):
     market = ask("GET", "/api/state")[1]["market"]
     assert market["history"][-1][0] <= lab.vault_start()

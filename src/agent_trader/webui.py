@@ -12,7 +12,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 
-from . import paper, sprint
+from . import learning, paper, sprint
 from .analysis import lived_years
 from .errors import DataError, LabError, UsageError
 from .lab import Lab
@@ -61,7 +61,11 @@ class WebUI:
                 {key: value for key, value in event.items() if key != "state"}
                 for event in journal.sprint_events(item["sprint_id"])
             ]
-        return {"models": sprint.MODELS, "items": items}
+        return {
+            "models": sprint.MODELS,
+            "items": items,
+            "lessons": learning.notebook(journal),
+        }
 
     def state(self) -> dict:
         version = self._version()
@@ -161,6 +165,9 @@ class WebUI:
         if name == "sprint_stop":
             self.lab.journal.stop_sprint(int(_number(body, "sprint_id")))
             return {"stopped": True}
+        if name == "lesson_refuse":
+            self.lab.journal.refuse_lesson(int(_number(body, "lesson_id")))
+            return {"refused": True}
         raise UsageError(f"Action inconnue : {name}")
 
 

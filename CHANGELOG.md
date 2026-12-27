@@ -3,6 +3,19 @@
 Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le
 versionnage sémantique.
 
+## [0.9.0] — 2026-12-27
+
+### Ajouté
+
+- **Carnet de leçons** : après un défi, l'agent fait son bilan et peut proposer une leçon. Le moteur
+  la donne à un défi sur deux, au hasard, puis la confirme ou la rejette (ADR 0014).
+- Écran « Leçons », commandes `trader lessons list` et `trader lessons refuse`.
+- Le compte fictif relit sa dernière prévision échue avant de décider à nouveau.
+
+### Corrigé
+
+- Défi : plusieurs outils envoyés d'un coup sont refusés. L'agent restait aveugle plusieurs minutes.
+
 ## [0.8.0] — 2026-12-27
 
 ### Ajouté

@@ -18,6 +18,12 @@ la page. L'argent du défi est fictif, mais l'IA utilise votre compte Claude, ju
 Une heure ne prouve rien. Un aller-retour coûte environ 0,24 % : beaucoup de petits trades perdent
 même quand le prix monte un peu.
 
+## Voir ce que l'agent apprend
+
+Écran « Leçons ». Une leçon commence « à vérifier » : il faut douze défis pour savoir si elle aide.
+« Confirmée » veut dire qu'elle améliore la mesure indiquée, pas qu'elle fait gagner de l'argent. La
+plupart seront rejetées, et c'est normal. Vous pouvez en refuser une ; c'est définitif.
+
 ## Obtenir un rapport
 
 1. Ouvrez Claude Code dans ce dossier et acceptez le serveur `agent-trader`.

@@ -57,7 +57,9 @@ without softening it.
 Only when asked for a live or paper decision. No hypothesis or backtest is needed.
 
 1. `sync_data` for the account's market, then `paper_status`.
-2. Read your past decisions and their outcomes first. Say what they teach you, if anything.
+2. Read your past decisions and their outcomes first. If `to_review` is set, that forecast is now known:
+   fill `past_reasoning` and `past_review` in `paper_decide`. Judge the reasoning, not the luck: a sound
+   decision can lose and a poor one can win.
 3. `paper_decide`, once. It is final and runs at the next daily open.
    - `exposure`: `null` keeps the position and is the normal choice when nothing changed. Each order
      costs money. With a small capital, an order under about 5 USDT is rejected.

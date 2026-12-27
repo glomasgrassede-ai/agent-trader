@@ -23,6 +23,7 @@ from pydantic import Field
 from . import ENGINE_VERSION
 from .errors import LabError
 from .lab import Lab, Request
+from .learning import MEASURES
 from .report import render
 from .sprint import MAX_WAIT, Sprint
 from .strategies import STRATEGIES
@@ -31,6 +32,7 @@ Interval = Literal["1h", "4h", "1d"]
 Verdict = Literal["above", "below", "inconclusive"]
 Outcome = Literal["supported", "refuted", "inconclusive"]
 Decision = Literal["do_nothing", "keep_researching", "paper_trade"]
+Reasoning = Literal["good", "bad", "cannot_tell"]
 Symbol = Annotated[str, Field(description="Spot market, e.g. BTCUSDT")]
 Day = Annotated[str | None, Field(description="YYYY-MM-DD, UTC")]
 
@@ -241,12 +243,14 @@ def build(lab: Lab) -> MCPServer:
         forecast calibration, coarse state of today's market.
 
         `price_index` rows are [day, open, high, low, close], 100 at the account's start; real
-        prices are hidden. `comparison` stays null for 180 days: before that, prove nothing.
+        prices are hidden. `to_review`: the decision whose forecast is now known; review it in your
+        next `paper_decide`. `comparison` stays null for 180 days: before that, prove nothing.
         """
         state = lab.paper_status()
         for item in state["decisions"]:
             item["execute_at"] = _day(item["execute_at"])
             item["recorded_at"] = _time(item["recorded_at"])
+        state["to_review"] = state["to_review"] and _day(state["to_review"])
         state["decisions"] = state["decisions"][-20:]
         state.pop("curve", None)
         if state["agent"]:
@@ -277,6 +281,13 @@ def build(lab: Lab) -> MCPServer:
             Field(ge=0, le=1, description="Chance the price is higher 7 days after execution"),
         ],
         reason: Annotated[str, Field(description="Why, and what would prove you wrong")],
+        past_reasoning: Annotated[
+            Reasoning | None,
+            Field(description="Was the reasoning of the `to_review` decision sound, luck aside?"),
+        ] = None,
+        past_review: Annotated[
+            str | None, Field(description="What that decision teaches; required with `to_review`")
+        ] = None,
     ) -> dict[str, Any]:
         """Record one live decision with paper money. It is final.
 
@@ -284,7 +295,10 @@ def build(lab: Lab) -> MCPServer:
         exchange minimum (about 5 USDT) are rejected. `probability_up` is scored later: 0.5 is the
         honest answer when you do not know.
         """
-        saved = lab.decide_paper(exposure, probability_up, reason)
+        review = None
+        if past_reasoning is not None or past_review is not None:
+            review = {"reasoning": past_reasoning, "text": past_review or ""}
+        saved = lab.decide_paper(exposure, probability_up, reason, review=review)
         times = {
             "execute_at": _time(saved["execute_at"]),
             "recorded_at": _time(saved["recorded_at"]),
@@ -376,6 +390,28 @@ def build_sprint(sprint: Sprint) -> MCPServer:
     ) -> dict[str, Any]:
         """Wait, then return the market. Time really passes."""
         return sprint.wait(seconds, thought)
+
+    @tool
+    def review(
+        reasoning: Annotated[
+            Reasoning, Field(description="Was your reasoning sound, whatever the result?")
+        ],
+        explanation: Why,
+        lesson: Annotated[
+            str | None,
+            Field(description="One short instruction for a next challenge, in French, or null"),
+        ] = None,
+        measure: Annotated[
+            Literal[tuple(MEASURES)] | None,
+            Field(description="What the lesson should improve; required with a lesson"),
+        ] = None,
+    ) -> dict[str, Any]:
+        """Close the challenge with your review, once, when `finished` is true.
+
+        No lesson is a normal answer. The engine tests a lesson on later challenges: given to some,
+        withheld from others. Do not repeat one from `known_lessons`.
+        """
+        return sprint.review(reasoning, explanation, lesson, measure)
 
     return server
 

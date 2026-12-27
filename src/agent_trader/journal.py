@@ -83,6 +83,12 @@ CREATE TABLE IF NOT EXISTS sprint_events (
     content TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sprint_events_of ON sprint_events (sprint_id, id);
+CREATE TABLE IF NOT EXISTS lessons (
+    id INTEGER PRIMARY KEY,
+    created_at INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    refused_at INTEGER
+);
 CREATE TABLE IF NOT EXISTS agent_calls (
     id INTEGER PRIMARY KEY,
     created_at INTEGER NOT NULL,
@@ -361,6 +367,38 @@ class Journal:
             )
             return [{"kind": row[0], **json.loads(row[1])} for row in rows]
 
+    def add_lesson(self, content: dict) -> int:
+        with self._open() as db:
+            row = db.execute(
+                "INSERT INTO lessons (created_at, content) VALUES (?, ?)",
+                (_now(), json.dumps(content)),
+            )
+            return row.lastrowid
+
+    def lessons(self) -> list[dict]:
+        """Leçons, la plus ancienne d'abord."""
+        with self._open() as db:
+            rows = db.execute("SELECT id, created_at, refused_at, content FROM lessons ORDER BY id")
+            return [
+                {
+                    "lesson_id": row[0],
+                    "created_at": row[1],
+                    "refused_at": row[2],
+                    **json.loads(row[3]),
+                }
+                for row in rows
+            ]
+
+    def refuse_lesson(self, number: int) -> None:
+        """Refus de l'utilisateur, définitif."""
+        with self._open() as db:
+            changed = db.execute(
+                "UPDATE lessons SET refused_at = ? WHERE id = ? AND refused_at IS NULL",
+                (_now(), number),
+            )
+            if changed.rowcount == 0:
+                raise UsageError(f"Leçon inconnue ou déjà refusée : {number}")
+
     def sprint_version(self) -> list[int]:
         with self._open() as db:
             return list(
@@ -368,7 +406,8 @@ class Journal:
                     "SELECT (SELECT COUNT(*) FROM sprints), (SELECT COUNT(ended_at) FROM sprints), "
                     "(SELECT COALESCE(SUM(stop_requested), 0) FROM sprints), "
                     "(SELECT COALESCE(SUM(LENGTH(result)), 0) FROM sprints), "
-                    "(SELECT COUNT(*) FROM sprint_events)"
+                    "(SELECT COUNT(*) FROM sprint_events), "
+                    "(SELECT COUNT(*) FROM lessons), (SELECT COUNT(refused_at) FROM lessons)"
                 ).fetchone()
             )
 

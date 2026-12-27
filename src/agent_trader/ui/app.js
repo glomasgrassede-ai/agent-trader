@@ -4,7 +4,7 @@ import { lineChart } from "/chart.js";
 const token = document.querySelector("meta[name=lab-token]").content;
 const main = document.getElementById("main");
 const notice = document.getElementById("notice");
-const TABS = { paper: "Compte fictif", sprint: "Défi", work: "L'agent au travail", market: "Marché", reports: "Rapports" };
+const TABS = { paper: "Compte fictif", sprint: "Défi", lessons: "Leçons", work: "L'agent au travail", market: "Marché", reports: "Rapports" };
 const OUTCOMES = { supported: "Confirmée", refuted: "Réfutée", inconclusive: "Non concluante" };
 const VERDICTS = { above: "au-dessus", below: "en dessous", inconclusive: "non concluant" };
 const TRENDS = { up: "hausse", down: "baisse", mixed: "indécise" };
@@ -139,6 +139,7 @@ function decisions(data) {
     folded(`decisions-${data.account_id}`, rows, 3, "Décisions plus anciennes", (item) => h("li", {},
       h("div", { class: "row" }, h("strong", {}, target(item.exposure)), h("small", {}, `${item.executed ? "Exécutée" : "Prévue"} : ${moment(item.execute_at)}`)),
       h("p", { class: "prewrap" }, item.reason),
+      item.review ? h("p", { class: "prewrap" }, `Bilan de la décision du ${day(item.review.of)} : ${item.review.text} (${REASONING[item.review.reasoning]})`) : null,
       h("small", {}, `Chances de hausse annoncées : ${share(item.probability_up)}. Après 7 jours : ${outcome[item.was_up] ?? "pas encore connu"}.`))),
     data.forecasts.brier === null ? null : h("small", {}, `Score des prévisions : ${number(data.forecasts.brier, 2)} (0 parfait, 0,25 comme à pile ou face), sur ${plural(data.forecasts.count, "prévision")}${data.forecasts.enough ? "" : " ; trop peu pour juger"}.`));
 }
@@ -300,7 +301,7 @@ export function table(head, rows, numeric = []) {
 /* ---------- défi ---------- */
 
 const clock = (ms) => new Date(ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-const KINDS = { buy: "Achète", sell: "Vend", thought: "Attend" };
+const KINDS = { buy: "Achète", sell: "Vend", thought: "Attend", review: "Fait son bilan" };
 let sprintForm = null;
 let chosen = null;
 
@@ -344,6 +345,7 @@ function sprintCard(item) {
     result.random_count ? h("p", {}, `Sur ${result.random_count} joueurs au hasard : ${result.random_beaten} ont fait moins bien, ${result.random_ahead} mieux, ${result.random_count - result.random_beaten - result.random_ahead} pareil. `, h("span", { class: "muted" }, `Objectif atteint par ${result.random_reached} d'entre eux.`)) : null,
     points.length > 1 ? lineChart({ title: `Défi ${item.sprint_id}`, rows: points.map((event) => [event.time * 1000, event.value, event.hold]), series: [{ column: 1, name: "L'agent", color: "agent" }, { column: 2, name: "Acheter et garder", color: "hold" }], format: (amount) => `${number(amount, 3)} $`, day: clock }) : null,
     h("small", {}, "Un défi aussi court ne prouve rien : le hasard et les frais dominent. Les valeurs sont nettes des frais de vente."),
+    item.lessons?.given.length ? h("p", {}, "Leçons données pour ce défi : ", h("span", { class: "muted" }, item.lessons.given.map((id) => `n° ${id}`).join(", "))) : null,
     ended ? null : stopSprint(item));
 }
 
@@ -391,6 +393,51 @@ function newSprint() {
       send.focus();
     },
   }, fields, confirm);
+}
+
+/* ---------- leçons ---------- */
+
+const REASONING = { good: "raisonnement jugé bon", bad: "raisonnement jugé mauvais", cannot_tell: "impossible à dire" };
+const LESSONS = { testing: "À vérifier", confirmed: "Confirmée", rejected: "Rejetée", refused: "Refusée par vous" };
+let refusing = null;
+
+function lessonsView() {
+  if (!sprints) return [h("section", { class: "card" }, h("p", { class: "muted" }, "Chargement…"))];
+  const lessons = [...sprints.lessons].reverse();
+  const reviews = [
+    ...sprints.items.flatMap((item) => item.events.filter((event) => event.kind === "review").map((event) => ({ time: event.time * 1000, title: `Défi n° ${item.sprint_id}, ${item.model}`, text: event.text, reasoning: event.reasoning, lesson: event.lesson_id }))),
+    ...(state.agent?.decisions ?? []).filter((item) => item.review).map((item) => ({ time: item.recorded_at, title: `Décision du ${day(item.review.of)}`, text: item.review.text, reasoning: item.review.reasoning })),
+  ].sort((a, b) => b.time - a.time);
+  return [
+    h("section", { class: "card" }, h("h2", {}, "Ce qu'il a appris"),
+      h("p", { class: "muted" }, "Après un défi, l'agent peut proposer une leçon. Le moteur la donne à un défi sur deux, tiré au sort, puis compare. Une leçon confirmée est ensuite toujours donnée."),
+      lessons.length === 0 ? h("p", {}, "Aucune leçon pour l'instant. Lancez un défi pour commencer.") : h("ul", { class: "list" }, lessons.map(lessonRow))),
+    h("section", { class: "card" }, h("h2", {}, "Ses bilans"),
+      reviews.length === 0 ? h("p", { class: "muted" }, "Aucun pour l'instant.") : folded("reviews", reviews, 6, "Bilans plus anciens", (item) => h("li", {},
+        h("div", { class: "row" }, h("strong", {}, item.title), h("small", {}, moment(item.time))),
+        h("p", { class: "prewrap" }, item.text),
+        h("small", {}, `${REASONING[item.reasoning]}${item.lesson ? `, leçon n° ${item.lesson} proposée` : ""}`)))),
+  ];
+}
+
+function lessonRow(item) {
+  const amount = (value) => value === null ? "–" : item.unit === "minutes" ? `${number(value, 1)} min` : `${number(value * 100, 2)} %`;
+  const notes = {
+    testing: `Testée sur ${plural(item.given, "défi")} avec et ${item.withheld} sans. Il en faut ${item.needed} de chaque.`,
+    confirmed: "Elle améliore cette mesure. Cela ne veut pas dire qu'elle fait gagner de l'argent.",
+    rejected: item.harmful ? "Elle dégrade le résultat face à « acheter et garder »." : "Aucun effet démontré : la différence peut venir du hasard.",
+    refused: "Elle ne sera plus jamais donnée.",
+  };
+  const refuse = () => { refusing = item.lesson_id; draw(); };
+  const send = (event) => act(event.currentTarget, "lesson_refuse", { lesson_id: item.lesson_id }, () => `Leçon n° ${item.lesson_id} refusée.`);
+  return h("li", {},
+    h("div", { class: "row" }, h("strong", {}, item.text), h("span", { class: `badge ${item.status}` }, LESSONS[item.status])),
+    h("p", {}, notes[item.status]),
+    item.given + item.withheld ? h("p", {}, `${item.label} : ${amount(item.with_lesson)} avec, ${amount(item.without_lesson)} sans.`) : h("p", {}, `Mesure suivie : ${item.label.toLowerCase()}.`),
+    h("small", {}, `Leçon n° ${item.lesson_id}, tirée du défi n° ${item.sprint_id}, ${moment(item.created_at)}`),
+    item.status === "refused" || item.status === "rejected" ? null : h("div", { class: "buttons" }, refusing === item.lesson_id
+      ? [h("button", { type: "button", class: "main", onclick: send }, "Confirmer le refus"), h("button", { type: "button", onclick: () => { refusing = null; draw(); } }, "Annuler")]
+      : h("button", { type: "button", onclick: refuse }, "Refuser cette leçon")));
 }
 
 /* ---------- marché ---------- */
@@ -459,7 +506,7 @@ function markdown(text) {
 
 /* ---------- affichage ---------- */
 
-const VIEWS = { paper: paperView, sprint: sprintView, work: workView, market: marketView, reports: reportsView };
+const VIEWS = { paper: paperView, sprint: sprintView, lessons: lessonsView, work: workView, market: marketView, reports: reportsView };
 
 function draw() {
   document.getElementById("tabs").replaceChildren(...Object.entries(TABS).map(([name, label]) => h("button", {
@@ -493,7 +540,7 @@ async function beat() {
       const box = document.getElementById("calls");
       if (box) swap(box, calls);
     }
-    else if (tab === "sprint" && String(pulse.sprint) !== seen) {
+    else if ((tab === "sprint" || tab === "lessons") && String(pulse.sprint) !== seen) {
       sprints = await api("sprints");
       draw();
     }
@@ -505,7 +552,7 @@ async function beat() {
   setTimeout(beat, document.hidden ? 10_000 : 2_000);
 }
 
-addEventListener("hashchange", async () => { tab = TABS[location.hash.slice(1)] ? location.hash.slice(1) : "paper"; draw(); main.focus({ preventScroll: true }); if (tab === "sprint") { sprints = await api("sprints").catch(() => sprints); draw(); } });
+addEventListener("hashchange", async () => { tab = TABS[location.hash.slice(1)] ? location.hash.slice(1) : "paper"; draw(); main.focus({ preventScroll: true }); if (tab === "sprint" || tab === "lessons") { sprints = await api("sprints").catch(() => sprints); draw(); } });
 document.getElementById("sync").addEventListener("click", (event) => act(event.currentTarget, "sync", {}, ({ added }) => added ? `${plural(added, "bougie")} ajoutée${added > 1 ? "s" : ""}.` : "Prix déjà à jour. Une nouvelle bougie arrive chaque jour à minuit UTC."));
 draw();
 beat();

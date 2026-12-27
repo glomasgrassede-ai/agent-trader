@@ -49,6 +49,7 @@ def replay(account: Mapping, decisions: Sequence[Mapping], candles: Candles) -> 
     state = {
         "days": len(candles) - first,
         "decisions": outcomes,
+        "to_review": to_review(decisions, candles),
         "forecasts": calibration(
             [
                 (item["probability_up"], item["was_up"])
@@ -123,6 +124,15 @@ def _outcome(decision: Mapping, candles: Candles) -> dict:
     was_up = bool(candles.close[index[1]] > candles.open[index[0]]) if all(known) else None
     executed = bool(len(times) and times[-1] >= start)
     return {**decision, "executed": executed, "was_up": was_up}
+
+
+def to_review(decisions: Sequence[Mapping], candles: Candles) -> int | None:
+    """Dernière décision dont la prévision est échue, si aucun bilan ne la couvre encore."""
+    known = [
+        item["execute_at"] for item in decisions if _outcome(item, candles)["was_up"] is not None
+    ]
+    reviewed = [item["review"]["of"] for item in decisions if item.get("review")]
+    return known[-1] if known and known[-1] not in reviewed else None
 
 
 def calibration(pairs: Sequence[tuple[float, bool]]) -> dict:
