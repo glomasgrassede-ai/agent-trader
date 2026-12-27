@@ -115,6 +115,24 @@ def test_state_follows_the_journal(ask, lab):
     assert len(ask("GET", "/api/state")[1]["hypotheses"]) == 1
 
 
+def test_sprints_from_the_page(ask, lab, monkeypatch):
+    launched = []
+    monkeypatch.setattr(webui.sprint, "launch", lambda home, number: launched.append(number))
+    monkeypatch.setattr(webui.sprint.shutil, "which", lambda name: name)
+    order = {"capital": 10, "goal": 0.01, "minutes": 5, "model": "haiku", "budget": 0.5}
+    assert ask("POST", "/api/sprint_start", {**order, "budget": 100})[0] == 409
+    assert ask("POST", "/api/sprint_start", order)[0] == 200
+    assert ask("POST", "/api/sprint_start", order)[0] == 409
+    assert launched == [1]
+    before = ask("GET", "/api/pulse")[1]["sprint"]
+    lab.journal.add_sprint_event(1, "view", {"time": 1, "value": 10, "state": {"base": 12345}})
+    assert ask("GET", "/api/pulse")[1]["sprint"] != before
+    (item,) = ask("GET", "/api/sprints")[1]["items"]
+    assert item["events"] == [{"kind": "view", "time": 1, "value": 10}]
+    assert ask("POST", "/api/sprint_stop", {"sprint_id": 1})[0] == 200
+    assert lab.journal.sprint(1)["stop_requested"]
+
+
 def test_market_history_stops_at_the_vault(ask, lab):
     market = ask("GET", "/api/state")[1]["market"]
     assert market["history"][-1][0] <= lab.vault_start()

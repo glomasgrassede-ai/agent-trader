@@ -88,6 +88,18 @@ def binance_candles(
                 yield _from_rows(symbol, interval, rows)
 
 
+def binance_quote(symbol: str, fetch: Fetch = fetch_json) -> tuple[float, float]:
+    """Meilleur prix offert et demandé, en ce moment."""
+    quote = fetch(f"{BINANCE}/ticker/bookTicker", {"symbol": symbol})
+    return float(quote["bidPrice"]), float(quote["askPrice"])
+
+
+def binance_minutes(symbol: str, count: int, fetch: Fetch = fetch_json) -> Candles:
+    """Les dernières bougies d'une minute, celle en cours comprise."""
+    query = {"symbol": symbol, "interval": "1m", "limit": count}
+    return _from_rows(symbol, "1m", fetch(f"{BINANCE}/klines", query))
+
+
 def kraken_daily(symbol: str, fetch: Fetch = fetch_json) -> Candles:
     """Les 720 derniers jours au plus, pour contrôler Binance avec une autre plateforme."""
     pair = KRAKEN_PAIRS.get(symbol)

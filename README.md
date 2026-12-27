@@ -4,7 +4,7 @@ Laboratoire local où un agent IA peut analyser un marché, tester des stratégi
 apprendre de ses résultats, **avec de l'argent fictif**. Le moteur calcule, l'agent
 raisonne : aucun chiffre ne vient d'un modèle de langage.
 
-> **Statut** : version `0.7.0`. Tous les outils de la V1 sont construits. Restent 8 semaines
+> **Statut** : version `0.8.0`. Tous les outils de la V1 sont construits. Restent 8 semaines
 > de paper trading, puis le bilan. Suivi :
 > [`docs/V1/README.md`](docs/V1/README.md).
 
@@ -43,6 +43,7 @@ uv run trader backtest BTCUSDT --strategy sma_cross --set fast=20 --set slow=100
 | Commande | Rôle |
 |---|---|
 | `trader ui` | Ouvre l'interface dans le navigateur |
+| `trader sprint start --minutes 60 --goal 1` | Confie un défi court à Claude, en argent fictif |
 | `trader data sync BTCUSDT --interval 1h` | Télécharge ou complète les bougies ; reprend après une coupure |
 | `trader data show BTCUSDT` | Période, trous, règles d'ordre, empreinte |
 | `trader data check BTCUSDT` | Compare les clôtures quotidiennes à Kraken |
@@ -74,6 +75,8 @@ La page s'ouvre sur `http://127.0.0.1:8765`, visible seulement depuis cet ordina
 
 - **Compte fictif** : l'agent et vous, face à « acheter et garder » et au hasard. Vous y prenez vos
   propres décisions, avec les mêmes règles que l'agent.
+- **Défi** : une somme fictive, un objectif, une durée courte, et un modèle qui trade en direct sur les
+  vrais prix. Chaque défi consomme votre compte Claude, dans la limite du budget choisi.
 - **L'agent au travail** : chacune de ses actions en direct, ses hypothèses et ses tests.
 - **Marché** et **Rapports**.
 

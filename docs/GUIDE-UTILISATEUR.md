@@ -9,6 +9,15 @@ Dans un terminal, depuis le dossier du projet : `uv run trader ui`. La page s'ou
 Pour jouer contre l'agent, ouvrez votre compte fictif dans la colonne « Vous ». Une décision est
 définitive et s'exécute à minuit UTC. Attendre est souvent un bon choix.
 
+## Lancer un défi
+
+Dans l'interface, écran « Défi » : choisissez une somme fictive, un objectif, une durée et un modèle.
+Vous lisez ses raisons en direct. L'ordinateur doit rester allumé jusqu'à la fin ; vous pouvez fermer
+la page. L'argent du défi est fictif, mais l'IA utilise votre compte Claude, jusqu'au budget affiché.
+
+Une heure ne prouve rien. Un aller-retour coûte environ 0,24 % : beaucoup de petits trades perdent
+même quand le prix monte un peu.
+
 ## Obtenir un rapport
 
 1. Ouvrez Claude Code dans ce dossier et acceptez le serveur `agent-trader`.

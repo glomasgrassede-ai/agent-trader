@@ -68,6 +68,21 @@ CREATE TABLE IF NOT EXISTS paper_decisions (
     content TEXT NOT NULL,
     PRIMARY KEY (account_id, execute_at)
 );
+CREATE TABLE IF NOT EXISTS sprints (
+    id INTEGER PRIMARY KEY,
+    created_at INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    stop_requested INTEGER NOT NULL DEFAULT 0,
+    ended_at INTEGER,
+    result TEXT
+);
+CREATE TABLE IF NOT EXISTS sprint_events (
+    id INTEGER PRIMARY KEY,
+    sprint_id INTEGER NOT NULL REFERENCES sprints (id),
+    kind TEXT NOT NULL,
+    content TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sprint_events_of ON sprint_events (sprint_id, id);
 CREATE TABLE IF NOT EXISTS agent_calls (
     id INTEGER PRIMARY KEY,
     created_at INTEGER NOT NULL,
@@ -277,6 +292,85 @@ class Journal:
                 f"SELECT {', '.join(keys)} FROM agent_calls ORDER BY id DESC LIMIT ?", (limit,)
             )
             return [dict(zip(keys, row, strict=True)) for row in rows]
+
+    def add_sprint(self, content: dict) -> dict:
+        with self._open() as db:
+            row = db.execute(
+                "INSERT INTO sprints (created_at, content) VALUES (?, ?)",
+                (_now(), json.dumps(content)),
+            )
+            number = row.lastrowid
+        return self.sprint(number)
+
+    def sprints(self) -> list[dict]:
+        """Défis, le plus récent d'abord."""
+        with self._open() as db:
+            rows = db.execute(
+                "SELECT id, created_at, stop_requested, ended_at, result, content "
+                "FROM sprints ORDER BY id DESC"
+            )
+            return [
+                {
+                    "sprint_id": row[0],
+                    "created_at": row[1],
+                    "stop_requested": bool(row[2]),
+                    "ended_at": row[3],
+                    "result": json.loads(row[4]) if row[4] else None,
+                    **json.loads(row[5]),
+                }
+                for row in rows
+            ]
+
+    def sprint(self, number: int) -> dict:
+        for item in self.sprints():
+            if item["sprint_id"] == number:
+                return item
+        raise UsageError(f"Défi inconnu : {number}")
+
+    def stop_sprint(self, number: int) -> None:
+        with self._open() as db:
+            db.execute("UPDATE sprints SET stop_requested = 1 WHERE id = ?", (number,))
+
+    def end_sprint(self, number: int, result: dict) -> dict:
+        """Clôt un défi, une seule fois."""
+        with self._open() as db:
+            db.execute(
+                "UPDATE sprints SET ended_at = ?, result = ? WHERE id = ? AND ended_at IS NULL",
+                (_now(), json.dumps(result), number),
+            )
+        return self.sprint(number)
+
+    def complete_sprint(self, number: int, report: dict) -> dict:
+        """Ajoute le bilan écrit par le modèle, sans toucher aux chiffres."""
+        result = {**report, **(self.sprint(number)["result"] or {})}
+        with self._open() as db:
+            db.execute("UPDATE sprints SET result = ? WHERE id = ?", (json.dumps(result), number))
+        return self.sprint(number)
+
+    def add_sprint_event(self, number: int, kind: str, content: dict) -> None:
+        with self._open() as db:
+            db.execute(
+                "INSERT INTO sprint_events (sprint_id, kind, content) VALUES (?, ?, ?)",
+                (number, kind, json.dumps(content)),
+            )
+
+    def sprint_events(self, number: int) -> list[dict]:
+        with self._open() as db:
+            rows = db.execute(
+                "SELECT kind, content FROM sprint_events WHERE sprint_id = ? ORDER BY id", (number,)
+            )
+            return [{"kind": row[0], **json.loads(row[1])} for row in rows]
+
+    def sprint_version(self) -> list[int]:
+        with self._open() as db:
+            return list(
+                db.execute(
+                    "SELECT (SELECT COUNT(*) FROM sprints), (SELECT COUNT(ended_at) FROM sprints), "
+                    "(SELECT COALESCE(SUM(stop_requested), 0) FROM sprints), "
+                    "(SELECT COALESCE(SUM(LENGTH(result)), 0) FROM sprints), "
+                    "(SELECT COUNT(*) FROM sprint_events)"
+                ).fetchone()
+            )
 
     def version(self) -> list[int]:
         """Change dès qu'un run, une hypothèse, un rapport ou une décision change."""

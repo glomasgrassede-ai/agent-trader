@@ -11,6 +11,7 @@ from .errors import DataError
 
 DAY_MS = 86_400_000
 INTERVAL_MS = {"1h": 3_600_000, "4h": 14_400_000, "1d": DAY_MS}
+STEP_MS = {"1m": 60_000, **INTERVAL_MS}  # la minute ne sert qu'aux défis
 PRICE_FIELDS = ("open", "high", "low", "close", "volume")
 
 
@@ -37,7 +38,7 @@ class Candles:
     volume: np.ndarray
 
     def __post_init__(self) -> None:
-        if self.interval not in INTERVAL_MS:
+        if self.interval not in STEP_MS:
             raise DataError(f"Intervalle inconnu : {self.interval}")
         times = np.array(self.open_time, dtype=np.int64)
         times.setflags(write=False)
@@ -54,7 +55,7 @@ class Candles:
 
     @property
     def step_ms(self) -> int:
-        return INTERVAL_MS[self.interval]
+        return STEP_MS[self.interval]
 
     def slice(self, start: int, stop: int) -> Candles:
         columns = {name: getattr(self, name)[start:stop] for name in PRICE_FIELDS}

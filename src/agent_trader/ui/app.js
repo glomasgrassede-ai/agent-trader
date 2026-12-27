@@ -4,7 +4,7 @@ import { lineChart } from "/chart.js";
 const token = document.querySelector("meta[name=lab-token]").content;
 const main = document.getElementById("main");
 const notice = document.getElementById("notice");
-const TABS = { paper: "Compte fictif", work: "L'agent au travail", market: "Marché", reports: "Rapports" };
+const TABS = { paper: "Compte fictif", sprint: "Défi", work: "L'agent au travail", market: "Marché", reports: "Rapports" };
 const OUTCOMES = { supported: "Confirmée", refuted: "Réfutée", inconclusive: "Non concluante" };
 const VERDICTS = { above: "au-dessus", below: "en dessous", inconclusive: "non concluant" };
 const TRENDS = { up: "hausse", down: "baisse", mixed: "indécise" };
@@ -14,6 +14,7 @@ const DAY = 86_400_000;
 let tab = TABS[location.hash.slice(1)] ? location.hash.slice(1) : "paper";
 let state = null;
 let pulse = null;
+let sprints = null;
 let form = null; // gardé entre deux affichages : ne pas effacer un texte en cours
 
 /* ---------- outils ---------- */
@@ -296,6 +297,102 @@ export function table(head, rows, numeric = []) {
     h("tbody", {}, rows.map((row) => h("tr", {}, row.map((cell, index) => h("td", { class: numeric.includes(index) ? "num" : "" }, cell)))))));
 }
 
+/* ---------- défi ---------- */
+
+const clock = (ms) => new Date(ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+const KINDS = { buy: "Achète", sell: "Vend", thought: "Attend" };
+let sprintForm = null;
+let chosen = null;
+
+function sprintView() {
+  if (!sprints) return [h("section", { class: "card" }, h("p", { class: "muted" }, "Chargement…"))];
+  const [latest, ...older] = sprints.items;
+  const running = latest && latest.ended_at === null;
+  const current = sprints.items.find((item) => item.sprint_id === chosen) ?? latest;
+  if (running) sprintForm = null;
+  else sprintForm ??= newSprint();
+  return [
+    h("div", { class: "columns" }, current && sprintCard(current), running ? sprintNotes(current) : h("section", { class: "card" }, h("h2", {}, "Nouveau défi"), sprintForm)),
+    !running && current && sprintNotes(current),
+    older.length > 0 && h("section", { class: "card" }, h("h2", {}, "Tous les défis"), h("ul", { class: "list" }, sprints.items.map((item) => h("li", {}, h("div", { class: "row" },
+      h("div", {}, h("strong", {}, `N° ${item.sprint_id}, ${item.model}`), h("p", {}, sprintResult(item)), h("small", {}, moment(item.created_at))),
+      h("button", { type: "button", "aria-pressed": String(item === current), onclick: () => { chosen = item.sprint_id; draw(); } }, item === current ? "Ouvert" : "Voir")))))),
+  ];
+}
+
+function sprintResult(item) {
+  const goal = `objectif ${money(item.capital * (1 + item.goal))} en ${item.minutes} min`;
+  if (item.ended_at === null) return `En cours, ${goal}`;
+  if (item.result?.final === undefined) return item.result?.error ?? "Sans résultat";
+  return `${money(item.capital)} devenus ${money(item.result.final)}, ${goal} : ${item.result.reached ? "atteint" : "manqué"}`;
+}
+
+function sprintCard(item) {
+  const points = item.events.filter((event) => event.value !== undefined);
+  const last = points.at(-1);
+  const result = item.result ?? {};
+  const value = result.final ?? last?.value ?? item.capital;
+  const orders = item.events.filter((event) => event.kind === "buy" || event.kind === "sell");
+  const started = item.events[0]?.time;
+  const ended = item.ended_at !== null;
+  const rest = started ? Math.max(0, Math.ceil((started * 1000 + item.minutes * 60_000 - Date.now()) / 60_000)) : item.minutes;
+  const status = !started && !ended ? "Démarrage…" : !ended ? (item.stop_requested ? "Arrêt en cours…" : `En direct, ${plural(rest, "minute")} restantes`) : result.final === undefined ? result.error : result.reached ? "Objectif atteint" : "Objectif manqué";
+  return h("section", { class: "card agent" }, h("h2", { class: "who" }, `Défi n° ${item.sprint_id}, ${item.model}`),
+    h("p", { class: `live ${ended ? "" : "on"}` }, status),
+    h("div", {}, h("div", { class: "hero" }, money(value)), h("p", { class: "muted" }, `${money(item.capital)} au départ. Objectif : ${money(item.capital * (1 + item.goal))} en ${item.minutes} minutes.`)),
+    h("dl", { class: "facts" }, fact("Résultat", signed(value / item.capital - 1), value - item.capital), last ? fact("Acheter et garder", signed((result.hold ?? last.hold) / item.capital - 1)) : null, fact("Ordres", String(orders.length)), fact("Frais", money(orders.reduce((sum, order) => sum + order.fee, 0)))),
+    result.random_count ? h("p", {}, `Sur ${result.random_count} joueurs au hasard : ${result.random_beaten} ont fait moins bien, ${result.random_ahead} mieux, ${result.random_count - result.random_beaten - result.random_ahead} pareil. `, h("span", { class: "muted" }, `Objectif atteint par ${result.random_reached} d'entre eux.`)) : null,
+    points.length > 1 ? lineChart({ title: `Défi ${item.sprint_id}`, rows: points.map((event) => [event.time * 1000, event.value, event.hold]), series: [{ column: 1, name: "L'agent", color: "agent" }, { column: 2, name: "Acheter et garder", color: "hold" }], format: (amount) => `${number(amount, 3)} $`, day: clock }) : null,
+    h("small", {}, "Un défi aussi court ne prouve rien : le hasard et les frais dominent. Les valeurs sont nettes des frais de vente."),
+    ended ? null : stopSprint(item));
+}
+
+const signed = (value) => `${value > 0 ? "+" : ""}${number(value * 100, 2)} %`;
+
+function stopSprint(item) {
+  const button = h("button", { type: "button", disabled: item.stop_requested }, "Arrêter le défi");
+  button.addEventListener("click", () => act(button, "sprint_stop", { sprint_id: item.sprint_id }, () => "Arrêt demandé. Le Bitcoin restant sera vendu."));
+  return h("div", { class: "buttons" }, button);
+}
+
+function sprintNotes(item) {
+  const notes = item.events.filter((event) => KINDS[event.kind]).reverse();
+  return h("section", { class: "card" }, h("h2", {}, item.ended_at === null ? "Ce qu'il pense, en direct" : `Déroulé du défi n° ${item.sprint_id}`),
+    item.result?.summary ? h("div", { class: "box" }, h("strong", {}, "Son bilan"), h("div", { class: "report" }, markdown(item.result.summary))) : null,
+    item.result?.cost_usd ? h("small", {}, `Coût de l'IA : ${item.result.cost_usd < 0.01 ? "moins de 0,01 $" : money(item.result.cost_usd)}`) : null,
+    notes.length === 0 ? h("p", { class: "muted" }, "Rien pour l'instant.") : h("div", {}, folded(`notes-${item.sprint_id}`, notes, 12, "Plus ancien", (event) => h("li", {},
+      h("div", { class: "row" }, h("strong", {}, event.amount ? `${KINDS[event.kind]} pour ${money(event.amount)}` : KINDS[event.kind]), h("small", {}, new Date(event.time * 1000).toLocaleTimeString("fr-FR"))),
+      h("p", { class: "prewrap" }, event.text)))));
+}
+
+function newSprint() {
+  const field = (id, label, props) => { const input = h("input", { id, type: "number", required: true, ...props }); return { input, node: h("div", {}, h("label", { class: "title", for: id }, label), input) }; };
+  const capital = field("s-capital", "Capital fictif, en dollars", { min: "6", max: "10000", step: "any", value: "10" });
+  const goal = field("s-goal", "Objectif, en % de gain", { min: "0.1", max: "100", step: "any", value: "1" });
+  const minutes = field("s-minutes", "Durée, en minutes", { min: "5", max: "120", step: "1", value: "60" });
+  const budget = field("s-budget", "Budget d'IA maximal, en vrais dollars", { min: "0.1", max: "5", step: "any", value: "2" });
+  const names = { haiku: "Haiku, le plus économique", sonnet: "Sonnet, équilibré", opus: "Opus, le plus poussé" };
+  const model = h("select", { id: "s-model" }, sprints.models.map((name) => h("option", { value: name, selected: name === "sonnet" }, names[name] ?? name)));
+  const confirm = h("div", { class: "box", hidden: true });
+  const fields = h("fieldset", {}, capital.node, goal.node, minutes.node, h("div", {}, h("label", { class: "title", for: "s-model" }, "Modèle"), model), budget.node, h("div", { class: "buttons" }, h("button", { class: "main" }, "Préparer le défi")));
+  const release = () => { confirm.hidden = true; fields.disabled = false; };
+  return h("form", {
+    onsubmit: (event) => {
+      event.preventDefault();
+      const send = h("button", { type: "button", class: "main" }, "Lancer");
+      send.addEventListener("click", async () => {
+        const body = { capital: capital.input.valueAsNumber, goal: goal.input.valueAsNumber / 100, minutes: minutes.input.valueAsNumber, budget: budget.input.valueAsNumber, model: model.value };
+        chosen = null;
+        if (!await act(send, "sprint_start", body, (made) => `Défi n° ${made.sprint_id} lancé pour ${made.minutes} minutes. Laissez l'ordinateur allumé.`)) release();
+      });
+      fields.disabled = true;
+      confirm.hidden = false;
+      confirm.replaceChildren(h("p", {}, `L'argent du défi est fictif, mais l'IA utilise votre compte Claude : ${money(budget.input.valueAsNumber)} au plus.`), h("div", { class: "buttons" }, send, h("button", { type: "button", onclick: release }, "Modifier")));
+      send.focus();
+    },
+  }, fields, confirm);
+}
+
 /* ---------- marché ---------- */
 
 function marketView() {
@@ -362,7 +459,7 @@ function markdown(text) {
 
 /* ---------- affichage ---------- */
 
-const VIEWS = { paper: paperView, work: workView, market: marketView, reports: reportsView };
+const VIEWS = { paper: paperView, sprint: sprintView, work: workView, market: marketView, reports: reportsView };
 
 function draw() {
   document.getElementById("tabs").replaceChildren(...Object.entries(TABS).map(([name, label]) => h("button", {
@@ -382,18 +479,23 @@ function swap(node, build) {
 }
 
 async function refresh() {
-  state = await api("state");
+  [state, sprints] = await Promise.all([api("state"), api("sprints")]);
   draw();
 }
 
 async function beat() {
   try {
     const before = pulse?.calls[0]?.id;
+    const seen = String(pulse?.sprint);
     pulse = await api("pulse");
     if (pulse.version !== state?.version) await refresh();
     else if (tab === "work" && pulse.calls[0]?.id !== before) {
       const box = document.getElementById("calls");
       if (box) swap(box, calls);
+    }
+    else if (tab === "sprint" && String(pulse.sprint) !== seen) {
+      sprints = await api("sprints");
+      draw();
     }
     if (notice.dataset.lost) { delete notice.dataset.lost; say(""); }
   } catch (error) {
@@ -403,7 +505,7 @@ async function beat() {
   setTimeout(beat, document.hidden ? 10_000 : 2_000);
 }
 
-addEventListener("hashchange", () => { tab = TABS[location.hash.slice(1)] ? location.hash.slice(1) : "paper"; draw(); main.focus({ preventScroll: true }); });
+addEventListener("hashchange", async () => { tab = TABS[location.hash.slice(1)] ? location.hash.slice(1) : "paper"; draw(); main.focus({ preventScroll: true }); if (tab === "sprint") { sprints = await api("sprints").catch(() => sprints); draw(); } });
 document.getElementById("sync").addEventListener("click", (event) => act(event.currentTarget, "sync", {}, ({ added }) => added ? `${plural(added, "bougie")} ajoutée${added > 1 ? "s" : ""}.` : "Prix déjà à jour. Une nouvelle bougie arrive chaque jour à minuit UTC."));
 draw();
 beat();
