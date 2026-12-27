@@ -2,6 +2,13 @@
 
 Pour lire un rapport sans connaître le trading. Tout se passe avec de l'argent fictif.
 
+## Ouvrir l'interface
+
+Dans un terminal, depuis le dossier du projet : `uv run trader ui`. La page s'ouvre toute seule.
+
+Pour jouer contre l'agent, ouvrez votre compte fictif dans la colonne « Vous ». Une décision est
+définitive et s'exécute à minuit UTC. Attendre est souvent un bon choix.
+
 ## Obtenir un rapport
 
 1. Ouvrez Claude Code dans ce dossier et acceptez le serveur `agent-trader`.

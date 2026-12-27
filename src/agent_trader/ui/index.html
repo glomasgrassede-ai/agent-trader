@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="lab-token" content="@@TOKEN@@">
+<title>Agent Trader</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><h1>Agent Trader</h1><p>Argent fictif. Aucun ordre réel.</p></div>
+  <nav id="tabs" aria-label="Écrans"></nav>
+  <button id="sync" type="button" class="quiet">Actualiser les prix</button>
+</header>
+<p id="notice" role="status" aria-live="polite" hidden></p>
+<main id="main" tabindex="-1"><p class="muted">Chargement…</p></main>
+<noscript><p>Cette page a besoin de JavaScript.</p></noscript>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

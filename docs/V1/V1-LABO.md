@@ -34,7 +34,7 @@ Spécification produit.
 catalogue, journal, coffre, accès MCP et CLI, rapport, paper trading.
 
 **Exclu de la V1** : ordres réels, levier, vente à découvert, haute fréquence, actions,
-application de bureau, exécution de code écrit par un agent, conseil financier.
+application de bureau (une page web locale a été ajoutée, ADR 0012), exécution de code écrit par un agent, conseil financier.
 
 ## 5. Comment juger la V1
 

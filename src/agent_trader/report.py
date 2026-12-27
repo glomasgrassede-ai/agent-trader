@@ -268,7 +268,7 @@ def _tests(runs: list[Mapping]) -> list[str]:
     lines += [
         "",
         f"« Chance seule » : probabilité d'un résultat aussi bon sans avantage réel, après "
-        f"{runs[0]['figures']['trials']} essais dans ce labo. Au-dessus de "
+        f"{runs[0]['figures']['trials']} essai(s) dans ce labo. Au-dessus de "
         f"{share(LUCK_LIMIT)}, il ne compte pas.",
         "",
     ]

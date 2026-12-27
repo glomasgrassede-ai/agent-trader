@@ -163,6 +163,16 @@ def test_paper_account(call, lab):
     assert not {name for name in names if "start" in name or "stop" in name}
 
 
+def test_every_call_is_logged(call, lab):
+    call("lab_status")
+    call("read_journal", run_id="absent")
+    failed, ok = lab.journal.agent_calls(10)
+    assert (ok["tool"], ok["arguments"], ok["error"]) == ("lab_status", "{}", None)
+    assert failed["tool"] == "read_journal"
+    assert "absent" in failed["arguments"]
+    assert "Run inconnu" in failed["error"]
+
+
 def test_errors_reach_the_agent(call):
     assert "data sync" in call("get_candles", symbol="ETHUSDT")[1]
     assert "Date invalide" in call("get_candles", symbol="BTCUSDT", end="hier")[1]

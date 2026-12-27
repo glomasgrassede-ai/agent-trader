@@ -13,6 +13,7 @@ from .metrics import compare, summarize
 from .model import DAY_MS, Candles, Instrument, MarketView
 from .strategies import BuyAndHold, resolve
 
+OWNERS = ("agent", "user")
 INTERVAL = "1d"
 FORECAST_DAYS = 7
 WITNESSES = 100
@@ -66,10 +67,11 @@ def replay(account: Mapping, decisions: Sequence[Mapping], candles: Candles) -> 
 
     agent = simulate(Script({item["execute_at"]: item["exposure"] for item in decisions}))
     hold = simulate(BuyAndHold())
-    others = [
-        float(simulate(resolve("random", {"seed": seed})[0]).equity[-1])
-        for seed in range(WITNESSES)
-    ]
+    witnesses = np.array(
+        [simulate(resolve("random", {"seed": seed})[0]).equity for seed in range(WITNESSES)]
+    )
+    others = witnesses[:, -1]
+    band = np.percentile(witnesses, (10, 50, 90), axis=0)
     base = 100 / candles.open[first]
     columns = (candles.open, candles.high, candles.low, candles.close)
     return {
@@ -78,9 +80,14 @@ def replay(account: Mapping, decisions: Sequence[Mapping], candles: Candles) -> 
         "buy_hold": _short(hold),
         "random": {
             "count": WITNESSES,
-            "beaten_by_agent": sum(float(agent.equity[-1]) > equity for equity in others),
+            "beaten_by_agent": int((agent.equity[-1] > others).sum()),
             "median_equity": float(np.median(others)),
         },
+        # Clôture, compte, « acheter et garder », puis P10, P50 et P90 des témoins.
+        "curve": [
+            [int(time) + DAY_MS, *(float(value) for value in row)]
+            for time, *row in zip(agent.open_time, agent.equity, hold.equity, *band, strict=True)
+        ],
         "comparison": compare(agent, hold, account["seed"]),
         # Ni prix ni quantité : ils donneraient le niveau du marché à la fin du coffre.
         "orders": [

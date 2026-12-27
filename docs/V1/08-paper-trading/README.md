@@ -47,6 +47,16 @@ Une décision par Claude Code avec `scripts/paper-decision.sh`, sur une copie du
 8 tours, 0,24 $. Choix : rester en liquidités, probabilité de hausse 0,5, « un choix de prudence, pas
 une prévision de baisse ». Le journal réel n'a pas été touché.
 
+## Interface, ajoutée le 2026-12-27
+
+À la demande de l'utilisateur : `trader ui` et un compte à son nom (ADR 0012). Vérifiée dans Chrome
+sur une démo : quatre écrans, clair, sombre et mobile, décision, confirmation, arrêt, réouverture,
+survol, clavier et action de l'agent en direct. Premier chargement : 0,5 s pour deux comptes de 9
+semaines.
+
+La première démo rejouait par erreur 63 jours du coffre, vus par l'agent qui développe le labo. Elle
+a été refaite avec des prix antérieurs. Aucune stratégie n'a été choisie d'après elle.
+
 ## Écarts
 
 - **Calibration en 8 semaines** : une décision par semaine donne 8 prévisions. Le labo en demande 20
