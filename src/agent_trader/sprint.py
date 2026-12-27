@@ -103,7 +103,7 @@ class Sprint:
         self,
         journal: Journal,
         sprint_id: int,
-        fetch: sources.Fetch = sources.fetch_json,
+        fetch: sources.Fetch = sources.fetch_live,
         clock: Callable[[], float] = time.time,
         sleep: Callable[[float], None] = time.sleep,
         thinking: float = THINKING_SECONDS,

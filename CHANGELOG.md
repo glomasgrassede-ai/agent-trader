@@ -15,6 +15,7 @@ versionnage sémantique.
 ### Corrigé
 
 - Défi : plusieurs outils envoyés d'un coup sont refusés. L'agent restait aveugle plusieurs minutes.
+- Défi : si Binance ne répond pas, l'agent le sait en quelques secondes au lieu de minutes.
 
 ## [0.8.0] — 2026-12-27
 
