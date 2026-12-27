@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .errors import RefusedError, UsageError
 
+MAX_CALLS = 5000
 SCHEMA = """
 BEGIN;
 CREATE TABLE IF NOT EXISTS runs (
@@ -56,14 +57,25 @@ CREATE TABLE IF NOT EXISTS paper_accounts (
     content TEXT NOT NULL,
     stopped_at INTEGER
 );
-CREATE UNIQUE INDEX IF NOT EXISTS one_active_account
-    ON paper_accounts ((stopped_at IS NULL)) WHERE stopped_at IS NULL;
+DROP INDEX IF EXISTS one_active_account;
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_account_per_owner
+    ON paper_accounts (coalesce(json_extract(content, '$.owner'), 'agent'))
+    WHERE stopped_at IS NULL;
 CREATE TABLE IF NOT EXISTS paper_decisions (
     account_id INTEGER NOT NULL REFERENCES paper_accounts (id),
     execute_at INTEGER NOT NULL,
     recorded_at INTEGER NOT NULL,
     content TEXT NOT NULL,
     PRIMARY KEY (account_id, execute_at)
+);
+CREATE TABLE IF NOT EXISTS agent_calls (
+    id INTEGER PRIMARY KEY,
+    created_at INTEGER NOT NULL,
+    session TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    arguments TEXT NOT NULL,
+    duration_ms INTEGER NOT NULL,
+    error TEXT
 );
 COMMIT;
 """
@@ -194,13 +206,15 @@ class Journal:
                 raise RefusedError(
                     "Un compte fictif est déjà actif. Arrêtez-le d'abord : trader paper stop"
                 ) from None
-        return self.paper_accounts()[0]
+        return self.paper_accounts(content["owner"])[0]
 
-    def paper_accounts(self) -> list[dict]:
-        """Tous les comptes, le plus récent d'abord ; un seul peut être actif."""
+    def paper_accounts(self, owner: str) -> list[dict]:
+        """Comptes de `owner`, le plus récent d'abord ; un seul peut être actif."""
         with self._open() as db:
             rows = db.execute(
-                "SELECT id, created_at, stopped_at, content FROM paper_accounts ORDER BY id DESC"
+                "SELECT id, created_at, stopped_at, content FROM paper_accounts "
+                "WHERE coalesce(json_extract(content, '$.owner'), 'agent') = ? ORDER BY id DESC",
+                (owner,),
             )
             return [
                 {
@@ -243,6 +257,39 @@ class Journal:
             return [
                 {"execute_at": row[0], "recorded_at": row[1], **json.loads(row[2])} for row in rows
             ]
+
+    def add_agent_call(
+        self, session: str, tool: str, arguments: str, duration_ms: int, error: str | None
+    ) -> None:
+        with self._open() as db:
+            row = db.execute(
+                "INSERT INTO agent_calls "
+                "(created_at, session, tool, arguments, duration_ms, error) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (_now(), session, tool, arguments, duration_ms, error),
+            )
+            db.execute("DELETE FROM agent_calls WHERE id <= ?", (row.lastrowid - MAX_CALLS,))
+
+    def agent_calls(self, limit: int) -> list[dict]:
+        keys = ("id", "created_at", "session", "tool", "arguments", "duration_ms", "error")
+        with self._open() as db:
+            rows = db.execute(
+                f"SELECT {', '.join(keys)} FROM agent_calls ORDER BY id DESC LIMIT ?", (limit,)
+            )
+            return [dict(zip(keys, row, strict=True)) for row in rows]
+
+    def version(self) -> list[int]:
+        """Change dès qu'un run, une hypothèse, un rapport ou une décision change."""
+        with self._open() as db:
+            return list(
+                db.execute(
+                    "SELECT (SELECT COUNT(*) FROM runs), (SELECT COUNT(*) FROM hypotheses), "
+                    "(SELECT COUNT(concluded_at) FROM hypotheses), "
+                    "(SELECT COUNT(*) FROM reports), (SELECT COUNT(*) FROM paper_accounts), "
+                    "(SELECT COUNT(stopped_at) FROM paper_accounts), "
+                    "(SELECT COUNT(*) FROM paper_decisions)"
+                ).fetchone()
+            )
 
     def add_blind_market(self, symbol: str, interval: str, start_ms: int) -> int:
         with self._open() as db:

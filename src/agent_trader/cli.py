@@ -118,6 +118,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     paper_commands.add_parser("stop", help="arrête le compte actif").set_defaults(run=_paper_stop)
 
+    command = commands.add_parser("ui", help="interface dans le navigateur")
+    command.add_argument("--port", type=int, default=8765)
+    command.add_argument("--no-open", action="store_true", help="ne pas ouvrir le navigateur")
+    command.set_defaults(run=_ui)
+
     commands.add_parser("mcp", help="serveur MCP en stdio, lancé par un agent")
 
     vault = commands.add_parser("vault", help="période gardée secrète")
@@ -367,6 +372,13 @@ def _reports(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
 def _report_show(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
     payload = lab.journal.report(args.number)
     return payload, render_report(payload)
+
+
+def _ui(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    from .webui import serve
+
+    serve(lab, args.port, open_browser=not args.no_open)
+    return None, "Interface fermée."
 
 
 def _paper_start(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:

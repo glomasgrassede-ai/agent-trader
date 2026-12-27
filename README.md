@@ -4,7 +4,7 @@ Laboratoire local où un agent IA peut analyser un marché, tester des stratégi
 apprendre de ses résultats, **avec de l'argent fictif**. Le moteur calcule, l'agent
 raisonne : aucun chiffre ne vient d'un modèle de langage.
 
-> **Statut** : version `0.6.0`. Tous les outils de la V1 sont construits. Restent 8 semaines
+> **Statut** : version `0.7.0`. Tous les outils de la V1 sont construits. Restent 8 semaines
 > de paper trading, puis le bilan. Suivi :
 > [`docs/V1/README.md`](docs/V1/README.md).
 
@@ -42,6 +42,7 @@ uv run trader backtest BTCUSDT --strategy sma_cross --set fast=20 --set slow=100
 
 | Commande | Rôle |
 |---|---|
+| `trader ui` | Ouvre l'interface dans le navigateur |
 | `trader data sync BTCUSDT --interval 1h` | Télécharge ou complète les bougies ; reprend après une coupure |
 | `trader data show BTCUSDT` | Période, trous, règles d'ordre, empreinte |
 | `trader data check BTCUSDT` | Compare les clôtures quotidiennes à Kraken |
@@ -62,6 +63,21 @@ La sortie est du texte dans un terminal et du JSON sinon (`--json` pour le force
 Codes de sortie : `0` succès, `2` usage, `3` données, `4` refus du labo, `5` autre erreur.
 
 Les données sont dans `~/.local/share/agent-trader` ; `AGENT_TRADER_HOME` change ce dossier.
+
+## Interface
+
+```bash
+uv run trader ui
+```
+
+La page s'ouvre sur `http://127.0.0.1:8765`, visible seulement depuis cet ordinateur :
+
+- **Compte fictif** : l'agent et vous, face à « acheter et garder » et au hasard. Vous y prenez vos
+  propres décisions, avec les mêmes règles que l'agent.
+- **L'agent au travail** : chacune de ses actions en direct, ses hypothèses et ses tests.
+- **Marché** et **Rapports**.
+
+`Ctrl+C` dans le terminal la ferme. Aucun ordre réel n'est possible.
 
 ## Connecter un agent
 

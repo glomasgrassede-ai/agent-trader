@@ -41,6 +41,12 @@
 - La source d'un marché `BLINDnn` n'est donnée par aucun outil (ADR 0008).
 - Une nouvelle règle va dans `lab.py`, jamais seulement dans la Skill ou le serveur.
 
+## Règles de l'interface
+
+- `127.0.0.1` seulement, jeton sur toutes les routes `/api/`, aucun fichier distant (ADR 0012).
+- Elle ne calcule pas de performance et n'agit que sur le compte de l'utilisateur.
+- Tout texte passe par `h()` ou `textContent`, jamais `innerHTML`.
+
 ## Documentation
 
 - Le plan maître est `docs/V1/PLAN-IMPLEMENTATION-V1.md` ; une phase = un dossier = un
@@ -74,6 +80,7 @@ uv run python scripts/bench.py
 - `src/agent_trader/journal.py` : journal des essais et coffre.
 - `src/agent_trader/lab.py` : cas d'usage, partagés par la CLI et le serveur MCP.
 - `src/agent_trader/mcp_server.py` : outils des agents, sans calcul ni règle propre.
+- `src/agent_trader/webui.py`, `src/agent_trader/ui/` : interface locale.
 - `src/agent_trader/cli.py` : commande `trader`.
 - `.claude/skills/agent-trader/SKILL.md` : méthode de travail de l'agent.
 - `docs/adr`, `docs/V1`, `docs/perf` : décisions, plan et mesures.

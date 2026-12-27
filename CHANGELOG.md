@@ -3,6 +3,15 @@
 Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le
 versionnage sémantique.
 
+## [0.7.0] — 2026-12-27
+
+### Ajouté
+
+- **Interface locale** : `trader ui` montre les comptes fictifs, l'agent en direct, le marché et les
+  rapports dans le navigateur (ADR 0012).
+- Compte fictif de l'utilisateur, séparé de celui de l'agent, avec les mêmes règles.
+- Journal des appels d'outils de l'agent.
+
 ## [0.6.0] — 2026-12-26
 
 ### Ajouté

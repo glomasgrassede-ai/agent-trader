@@ -5,7 +5,12 @@ Aucun outil n'ouvre le coffre, ne lit ses prix, ni ne modifie les coûts ou la g
 
 from __future__ import annotations
 
+import contextlib
 import functools
+import json
+import secrets
+import sqlite3
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
@@ -54,17 +59,34 @@ NETWORK_WRITE = ToolAnnotations(
 )
 
 
+MAX_ARGUMENTS = 8000
+
+
 def build(lab: Lab) -> MCPServer:
     server = MCPServer("agent-trader", instructions=INSTRUCTIONS, version=ENGINE_VERSION)
+
+    session = secrets.token_hex(4)
 
     def tool(annotations: ToolAnnotations) -> Callable:
         def register(function: Callable) -> Callable:
             @functools.wraps(function)
             def call(*args, **kwargs):
+                started, problem = time.monotonic(), None
                 try:
                     return function(*args, **kwargs)
-                except LabError as error:
-                    raise ToolError(str(error)) from error
+                except (LabError, ToolError) as error:
+                    problem = str(error)
+                    raise ToolError(problem) from error
+                finally:
+                    # Montré en direct dans l'interface ; ne doit jamais bloquer l'outil.
+                    with contextlib.suppress(sqlite3.Error):
+                        lab.journal.add_agent_call(
+                            session,
+                            function.__name__,
+                            json.dumps(kwargs, ensure_ascii=False, default=str)[:MAX_ARGUMENTS],
+                            round((time.monotonic() - started) * 1000),
+                            problem,
+                        )
 
             server.tool(annotations=annotations)(call)
             return function
@@ -225,6 +247,7 @@ def build(lab: Lab) -> MCPServer:
             item["execute_at"] = _day(item["execute_at"])
             item["recorded_at"] = _time(item["recorded_at"])
         state["decisions"] = state["decisions"][-20:]
+        state.pop("curve", None)
         if state["agent"]:
             state["orders"] = [
                 {**order, "time": _day(order["time"])} for order in state["orders"][-20:]

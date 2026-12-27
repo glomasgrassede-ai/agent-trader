@@ -366,16 +366,19 @@ class Lab:
         self.journal.open_vault(result)
         return {**result, "trials": self.journal.trial_count()}
 
-    def start_paper(self, symbol: str, capital: float) -> dict:
+    def start_paper(self, symbol: str, capital: float, owner: str = "agent") -> dict:
         """Ouvre un compte fictif, qui commence à la prochaine ouverture (ADR 0011)."""
         if blind.is_blind(symbol):
             raise UsageError("Un marché anonyme n'a pas de prix en direct.")
+        if owner not in paper.OWNERS:
+            raise UsageError(f"owner doit être l'un de : {', '.join(paper.OWNERS)}")
         if not (math.isfinite(capital) and capital > 0):
             raise UsageError("Le capital doit être positif")
         self.sync(symbol, paper.INTERVAL)
         _, instrument = self.store.load(symbol, paper.INTERVAL)
         now = sources.binance_time(self.fetch)
         content = {
+            "owner": owner,
             "symbol": symbol,
             "capital": float(capital),
             "start": paper.next_open(now),
@@ -386,19 +389,21 @@ class Lab:
         }
         return self.journal.add_paper_account(content, now)
 
-    def stop_paper(self) -> dict:
-        account = self._active_account()
+    def stop_paper(self, owner: str = "agent") -> dict:
+        account = self._active_account(owner)
         self.journal.stop_paper_account(account["account_id"], sources.binance_time(self.fetch))
-        return self.paper_status()
+        return self.paper_status(owner)
 
-    def decide_paper(self, exposure: float | None, probability_up: float, reason: str) -> dict:
+    def decide_paper(
+        self, exposure: float | None, probability_up: float, reason: str, owner: str = "agent"
+    ) -> dict:
         """Enregistre une décision définitive, exécutée à la prochaine ouverture."""
         if exposure is not None and not 0 <= exposure <= 1:
             raise UsageError("exposure doit être entre 0 et 1, ou absent pour ne rien changer")
         if not 0 <= probability_up <= 1:
             raise UsageError("probability_up doit être entre 0 et 1")
         _check_text("reason", reason)
-        account = self._active_account()
+        account = self._active_account(owner)
         candles, _ = self.store.load(account["symbol"], paper.INTERVAL)
         now = sources.binance_time(self.fetch)
         execute_at = paper.next_open(now)
@@ -411,9 +416,9 @@ class Lab:
         self.journal.add_paper_decision(account["account_id"], execute_at, now, content)
         return {"execute_at": execute_at, "recorded_at": now, **content}
 
-    def paper_status(self) -> dict:
+    def paper_status(self, owner: str = "agent") -> dict:
         """Compte actif, ou le dernier arrêté, rejoué par le moteur."""
-        accounts = self.journal.paper_accounts()
+        accounts = self.journal.paper_accounts(owner)
         if not accounts:
             raise DataError("Aucun compte fictif. L'utilisateur l'ouvre avec : trader paper start")
         account = accounts[0]
@@ -425,6 +430,7 @@ class Lab:
         keys = ("account_id", "symbol", "capital", "start", "stopped_at", "engine_version")
         return {
             **{key: account[key] for key in keys},
+            "min_notional": account["instrument"]["min_notional"],
             "accounts_so_far": len(accounts),
             "as_of": as_of,
             "today": self.today(account["symbol"], paper.INTERVAL),
@@ -432,8 +438,8 @@ class Lab:
             "hypotheses": self._hypothesis_calibration(),
         }
 
-    def _active_account(self) -> dict:
-        accounts = self.journal.paper_accounts()
+    def _active_account(self, owner: str) -> dict:
+        accounts = self.journal.paper_accounts(owner)
         if not accounts or accounts[0]["stopped_at"] is not None:
             raise RefusedError(
                 "Aucun compte fictif actif. L'utilisateur l'ouvre avec : trader paper start"
