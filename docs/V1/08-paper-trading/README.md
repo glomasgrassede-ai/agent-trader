@@ -57,6 +57,13 @@ semaines.
 La première démo rejouait par erreur 63 jours du coffre, vus par l'agent qui développe le labo. Elle
 a été refaite avec des prix antérieurs. Aucune stratégie n'a été choisie d'après elle.
 
+## Mise à jour du 2027-01-01
+
+Le premier agent (`agent`) n'est plus lancé par Claude Code pour la décision hebdomadaire : son
+jeton OAuth a été révoqué et l'utilisateur a demandé de le remplacer par OpenCode avec le modèle
+NVIDIA Qwen4, comme le deuxième agent (ADR 0016). Le script `scripts/paper-decision.sh` et le
+minuteur `agent-trader-paper` utilisent OpenCode ; la décision reste soumise aux mêmes règles.
+
 ## Écarts
 
 - **Calibration en 8 semaines** : une décision par semaine donne 8 prévisions. Le labo en demande 20

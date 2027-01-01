@@ -3,6 +3,15 @@
 Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le
 versionnage sémantique.
 
+## [0.11.0] — 2027-01-01
+
+### Modifié
+
+- **Premier agent hebdomadaire (`agent`) lancé par OpenCode** avec le même modèle NVIDIA Qwen4
+  que `learner` (ADR 0016). Claude Code est arrêté pour la décision hebdomadaire ; les rapports et
+  défis courts restent disponibles. Les deux comptes ont maintenant le même modèle, ce qui
+  clarifie la comparaison avec/sans carnet.
+
 ## [0.10.0] — 2027-01-01
 
 ### Ajouté

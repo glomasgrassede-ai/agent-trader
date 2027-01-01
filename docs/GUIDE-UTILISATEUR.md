@@ -11,8 +11,8 @@ définitive et s'exécute à minuit UTC. Attendre est souvent un bon choix.
 
 Il peut y avoir une troisième colonne, « L'agent avec carnet » : un deuxième agent, sur son propre
 compte fictif, qui reçoit les leçons confirmées par le moteur. Le premier agent reste la comparaison
-sans carnet. Les deux agents n'utilisent pas le même modèle d'IA ; un écart peut donc venir du
-modèle autant que du carnet.
+sans carnet. Les deux agents utilisent le même modèle d'IA (Qwen4 sur NVIDIA, via OpenCode) : un
+écart entre les comptes vient donc plutôt du carnet.
 
 ## Lancer un défi
 

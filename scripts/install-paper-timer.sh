@@ -4,7 +4,7 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
-path=$(dirname "$(command -v claude)"):$(dirname "$(command -v uv)"):/usr/local/bin:/usr/bin:/bin
+path=$(dirname "$(command -v opencode)"):$(dirname "$(command -v uv)"):/usr/local/bin:/usr/bin:/bin
 mkdir -p "$units"
 
 cat >"$units/agent-trader-paper.service" <<UNIT
