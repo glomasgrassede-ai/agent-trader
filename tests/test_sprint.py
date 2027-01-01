@@ -61,7 +61,7 @@ def journal(tmp_path, monkeypatch):
 def begin(journal, prices, goal=0.01, minutes=10):
     market = LiveExchange(prices)
     item = create(journal, 1000, goal, minutes, "haiku", 0.5)
-    return market, Sprint(journal, item["sprint_id"], market, market.clock, market.sleep)
+    return market, Sprint(journal, item["sprint_id"], market, market.clock, market.sleep, 0)
 
 
 def test_a_round_trip_is_exact(journal):
@@ -142,10 +142,23 @@ def test_one_tool_at_a_time(journal):
     assert play.buy(WHY)["position"] == "invested"
 
 
+def test_chained_tools_are_refused(journal):
+    market, play = begin(journal, [50_000] * 20)
+    play.thinking = 60
+    play.wait(60, "J'attends un mouvement.")
+    for _ in range(2):
+        with pytest.raises(RefusedError, match="Lis d'abord"):
+            play.wait(60, "J'attends encore.")
+    assert market.now == 60
+    play.thinking = 0
+    play.wait(60, "J'ai lu, j'attends encore.")
+    assert market.now == 120
+
+
 def test_state_survives_a_restart(journal):
     market, play = begin(journal, [50_000, 50_500, 51_000])
     play.buy(WHY)
-    again = Sprint(journal, play.sprint["sprint_id"], market, market.clock, market.sleep)
+    again = Sprint(journal, play.sprint["sprint_id"], market, market.clock, market.sleep, 0)
     assert again.market()["position"] == "invested"
     with pytest.raises(RefusedError, match="déjà investi"):
         again.buy(WHY)
@@ -171,7 +184,7 @@ def test_stopping_sells_the_rest(journal):
     assert play.finish()["result"]["orders"] == 2
 
 
-def test_the_model_sees_an_index_and_four_tools(journal):
+def test_the_model_sees_an_index_and_five_tools(journal):
     market, play = begin(journal, [50_000] * 5)
 
     async def session():
@@ -182,7 +195,7 @@ def test_the_model_sees_an_index_and_four_tools(journal):
             return {tool.name for tool in tools}, seen, refused
 
     names, seen, refused = asyncio.run(session())
-    assert names == {"market", "buy", "sell", "wait"}
+    assert names == {"market", "buy", "sell", "wait", "review"}
     assert "50000" not in json.dumps(seen.structured_content)
     assert seen.structured_content["bid_index"] == pytest.approx(100, abs=0.01)
     assert refused.is_error
@@ -221,7 +234,7 @@ def fake_claude(folder, body):
     path.chmod(0o755)
 
 
-def test_the_launcher_gives_only_the_four_tools(tmp_path, monkeypatch, capsys):
+def test_the_launcher_gives_only_the_five_tools(tmp_path, monkeypatch, capsys):
     fake_claude(
         tmp_path, f'printf "%s\\n" "$@" > {tmp_path}/args; echo \'{{"total_cost_usd": 1}}\''
     )
@@ -236,7 +249,7 @@ def test_the_launcher_gives_only_the_four_tools(tmp_path, monkeypatch, capsys):
     assert "10.10 $" in sent
     lines = sent.splitlines()
     tools = lines[lines.index("--allowedTools") + 1 : lines.index("--max-budget-usd")]
-    assert tools == [f"mcp__defi__{name}" for name in ("market", "buy", "sell", "wait")]
+    assert tools == [f"mcp__defi__{name}" for name in sprint.TOOLS]
     assert lines[lines.index("--tools") + 1] == ""
     assert lines[lines.index("--max-budget-usd") + 1] == "0.3"
     assert "--strict-mcp-config" in lines

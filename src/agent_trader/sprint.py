@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import learning
 from .data import sources
 from .engine import Costs, run_backtest
 from .errors import DataError, LabError, RefusedError, UsageError
@@ -23,6 +24,7 @@ from .journal import Journal
 from .model import Instrument
 from .strategies import BuyAndHold, resolve
 
+TOOLS = ("market", "buy", "sell", "wait", "review")
 MODELS = ("haiku", "sonnet", "opus")
 SYMBOL = "BTCUSDT"
 MIN_MINUTES, MAX_MINUTES = 5, 120
@@ -30,6 +32,7 @@ MIN_CAPITAL, MAX_CAPITAL = 6.0, 10_000.0
 MAX_GOAL, MAX_BUDGET = 1.0, 5.0
 MAX_WAIT = 180
 GRACE_SECONDS = 600
+THINKING_SECONDS = 0.5  # plus vite, le modèle n'a pas pu lire la réponse précédente
 WITNESSES = 100
 MIN_REASON, MAX_REASON = 5, 600
 COSTS = Costs(half_spread=0.0)  # l'écart réel entre achat et vente est déjà dans les prix lus
@@ -40,7 +43,8 @@ Tu trades du Bitcoin en direct avec {capital:.2f} $ fictifs. Les prix sont réel
 Objectif : atteindre {target:.2f} $ ({goal:+.1%}) en {minutes} minutes, avec des trades courts.
 
 Règles :
-- Outils : market, buy, sell, wait. Tu es soit entièrement investi, soit entièrement en liquidités.
+- Outils : market, buy, sell, wait, review.
+- Tu es soit entièrement investi, soit entièrement en liquidités.
 - Chaque aller-retour a un coût (round_trip_cost_percent). Un mouvement plus petit te fait perdre.
 - Un seul outil par message : plusieurs attentes à la suite te rendent aveugle.
 - Le temps passe vraiment. Entre deux regards, utilise wait, 60 à 180 secondes en général.
@@ -48,7 +52,11 @@ Règles :
 - Continue jusqu'à ce que finished soit vrai. Tu peux t'arrêter avant seulement si tu es en
   liquidités et que l'objectif est atteint.
 
-À la fin, écris un bilan court en français simple : résultat, objectif atteint ou non, ce qui a
+{lessons}Quand c'est fini, appelle review une seule fois. Juge ton raisonnement, pas ta chance.
+Ajoute une leçon seulement si elle est nouvelle, utile à un prochain défi, et vérifiable par une
+mesure.
+
+Ensuite, écris un bilan court en français simple : résultat, objectif atteint ou non, ce qui a
 marché ou non. N'enjolive rien. Un défi aussi court ne prouve rien, ni en bien ni en mal."""
 
 
@@ -83,6 +91,7 @@ def create(
             "minutes": int(minutes),
             "model": model,
             "budget": float(budget),
+            "lessons": learning.assign(journal),
         }
     )
 
@@ -94,28 +103,33 @@ class Sprint:
         self,
         journal: Journal,
         sprint_id: int,
-        fetch: sources.Fetch = sources.fetch_json,
+        fetch: sources.Fetch = sources.fetch_live,
         clock: Callable[[], float] = time.time,
         sleep: Callable[[float], None] = time.sleep,
+        thinking: float = THINKING_SECONDS,
     ) -> None:
         self.journal, self.fetch, self.clock, self.sleep = journal, fetch, clock, sleep
         self.sprint = journal.sprint(sprint_id)
         self.busy = threading.Lock()
+        self.thinking, self.answered = thinking, float("-inf")
 
     def market(self) -> dict:
-        return self._alone(self._look)
+        return self._alone(self._look, hurry=True)
 
     def wait(self, seconds: int, thought: str) -> dict:
         _check_reason(thought)
         return self._alone(self._wait, seconds, thought)
 
-    def _alone(self, action: Callable[..., dict], *args) -> dict:
+    def _alone(self, action: Callable[..., dict], *args, hurry: bool = False) -> dict:
         """Deux ordres simultanés dépenseraient deux fois le même argent."""
         if not self.busy.acquire(blocking=False):
             raise RefusedError("Un seul outil à la fois : attends la réponse précédente.")
         try:
+            if not hurry and time.monotonic() - self.answered < self.thinking:
+                raise RefusedError("Lis d'abord la réponse précédente : un seul outil par message.")
             return action(*args)
         finally:
+            self.answered = time.monotonic()
             self.busy.release()
 
     def _wait(self, seconds: int, thought: str) -> dict:
@@ -130,6 +144,33 @@ class Sprint:
 
     def sell(self, reason: str) -> dict:
         return self._alone(self._order, "sell", reason)
+
+    def review(
+        self, reasoning: str, explanation: str, lesson: str | None, measure: str | None
+    ) -> dict:
+        return self._alone(self._review, reasoning, explanation, lesson, measure)
+
+    def _review(
+        self, reasoning: str, explanation: str, lesson: str | None, measure: str | None
+    ) -> dict:
+        """Bilan de l'agent, une seule fois ; il ferme le défi aux ordres."""
+        state = self._state()
+        if state.get("reviewed"):
+            raise RefusedError("Ton bilan est déjà enregistré.")
+        if not self._finished(state) and (state["lots"] or state["cash"] < self._target()):
+            raise RefusedError(
+                "Le défi n'est pas fini : continue jusqu'à ce que finished soit vrai."
+            )
+        if reasoning not in learning.REASONING:
+            raise UsageError(f"reasoning doit être l'un de : {', '.join(learning.REASONING)}")
+        _check_reason(explanation)
+        number = None
+        if lesson:
+            content = learning.check_lesson(self.journal, lesson, measure)
+            number = self.journal.add_lesson({**content, "sprint_id": self.sprint["sprint_id"]})
+        state = {**state, "reviewed": True}
+        self._record("review", state, text=explanation, reasoning=reasoning, lesson_id=number)
+        return {"recorded": True, "lesson_id": number}
 
     def finish(self) -> dict:
         """Vend ce qui reste, puis compare avec les mêmes minutes. Sans effet si déjà fini."""
@@ -178,7 +219,7 @@ class Sprint:
     def _finished(self, state: dict) -> bool:
         current = self.journal.sprint(self.sprint["sprint_id"])
         stopped = current["stop_requested"] or current["ended_at"] is not None
-        return stopped or self._left(state) == 0
+        return stopped or bool(state.get("reviewed")) or self._left(state) == 0
 
     def _quote(self) -> tuple[float, float]:
         return sources.binance_quote(self.sprint["symbol"], self.fetch)
@@ -246,7 +287,17 @@ class Sprint:
 
         cost = 2 * (COSTS.fee_rate + COSTS.impact) + (ask - bid) / ask
         columns = (rows.open, rows.high, rows.low, rows.close)
+        ending = {}
+        if finished and not state.get("reviewed"):
+            ending = {
+                "next": "Appelle review, une seule fois.",
+                "known_lessons": [
+                    {"text": item["text"], "status": item["status"]}
+                    for item in learning.notebook(self.journal)
+                ],
+            }
         return {
+            **ending,
             "note": note,
             "finished": finished,
             "minutes_left": round(self._left(state) / 60, 1),
@@ -299,16 +350,26 @@ def _check_reason(text: str) -> None:
         raise UsageError(f"Raison : entre {MIN_REASON} et {MAX_REASON} caractères.")
 
 
+def _lessons(journal: Journal, item: dict) -> str:
+    given = (item.get("lessons") or {}).get("given", [])
+    texts = [f"- {row['text']}\n" for row in journal.lessons() if row["lesson_id"] in given]
+    if not texts:
+        return ""
+    return f"Notes de tes défis précédents, à suivre si elles s'appliquent :\n{''.join(texts)}\n"
+
+
 def run(journal: Journal, home: Path, sprint_id: int, poll_seconds: float = 2.0) -> dict:
     """Lance Claude Code avec les seuls outils du défi, attend, puis clôt."""
     item = journal.sprint(sprint_id)
-    prompt = PROMPT.format(**item, target=item["capital"] * (1 + item["goal"]))
+    prompt = PROMPT.format(
+        **{**item, "lessons": _lessons(journal, item)}, target=item["capital"] * (1 + item["goal"])
+    )
     server = {
         "command": sys.executable,
         "args": ["-m", "agent_trader.cli", "sprint", "serve", str(sprint_id)],
         "env": {"AGENT_TRADER_HOME": str(home.resolve())},
     }
-    tools = [f"mcp__defi__{name}" for name in ("market", "buy", "sell", "wait")]
+    tools = [f"mcp__defi__{name}" for name in TOOLS]
     limit = time.monotonic() + item["minutes"] * 60 + GRACE_SECONDS / 2
     report: dict = {}
     with tempfile.TemporaryDirectory(prefix="agent-trader-") as folder:

@@ -7,7 +7,7 @@ import json
 import sys
 from datetime import UTC, datetime
 
-from . import sprint
+from . import learning, sprint
 from .engine import Costs
 from .errors import LabError, RefusedError, UsageError
 from .lab import Lab, Request
@@ -141,6 +141,13 @@ def _parser() -> argparse.ArgumentParser:
         command = sprints_commands.add_parser(name, help=help_text)
         command.add_argument("number", type=int)
         command.set_defaults(run=run)
+
+    lessons = commands.add_parser("lessons", help="leçons apprises par l'agent")
+    lessons_commands = lessons.add_subparsers(required=True, metavar="action")
+    lessons_commands.add_parser("list", help="toutes les leçons").set_defaults(run=_lessons_list)
+    command = lessons_commands.add_parser("refuse", help="refuse une leçon, pour de bon")
+    command.add_argument("number", type=int)
+    command.set_defaults(run=_lessons_refuse)
 
     commands.add_parser("mcp", help="serveur MCP en stdio, lancé par un agent")
 
@@ -422,6 +429,29 @@ def _sprint_serve(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
 def _sprint_list(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
     items = lab.journal.sprints()
     return items, "\n".join(_sprint_line(item) for item in items) or "Aucun défi."
+
+
+def _lessons_list(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    items = learning.notebook(lab.journal)
+    return items, "\n".join(_lesson_line(item) for item in items) or "Aucune leçon."
+
+
+def _lessons_refuse(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
+    lab.journal.refuse_lesson(args.number)
+    return {"refused": args.number}, f"Leçon n° {args.number} refusée. Elle ne servira plus."
+
+
+def _lesson_line(item: dict) -> str:
+    status = {
+        "testing": f"à vérifier ({item['given']} défis avec, {item['withheld']} sans, "
+        f"{item['needed']} de chaque nécessaires)",
+        "confirmed": "confirmée",
+        "rejected": "rejetée : aucun effet utile démontré",
+        "refused": "refusée par vous",
+    }[item["status"]]
+    return (
+        f"Leçon n° {item['lesson_id']}, {status}\n    {item['text']}\n    Mesure : {item['label']}"
+    )
 
 
 def _sprint_line(item: dict) -> str:

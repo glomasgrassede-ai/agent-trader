@@ -29,20 +29,30 @@ HTTP = urllib3.PoolManager(
         retry_after_max=60,
     ),
 )
+# En direct, un prix en retard ne sert à rien : mieux vaut une erreur rapide qu'une longue attente.
+LIVE = {
+    "timeout": urllib3.Timeout(connect=4, read=6),
+    "retries": urllib3.Retry(total=1, backoff_factor=0.5, raise_on_status=False),
+}
 
 Fetch = Callable[[str, Mapping[str, object]], object]
 
 
-def fetch_json(url: str, params: Mapping[str, object]) -> object:
+def fetch_json(url: str, params: Mapping[str, object], **options) -> object:
     """GET avec connexions réutilisées : en ouvrir une par page rendait la synchro très lente."""
     try:
-        response = HTTP.request("GET", url, fields=dict(params))
+        response = HTTP.request("GET", url, fields=dict(params), **options)
         if response.status != 200:
             detail = response.data[:300].decode("utf-8", "replace")
             raise DataError(f"La source a répondu {response.status} : {detail}")
         return response.json()
     except (urllib3.exceptions.HTTPError, ValueError) as error:
         raise DataError(f"Source injoignable ou réponse illisible : {error}") from error
+
+
+def fetch_live(url: str, params: Mapping[str, object]) -> object:
+    """Comme `fetch_json`, mais abandonne en quelques secondes."""
+    return fetch_json(url, params, **LIVE)
 
 
 def binance_instrument(symbol: str, fetch: Fetch = fetch_json) -> Instrument:

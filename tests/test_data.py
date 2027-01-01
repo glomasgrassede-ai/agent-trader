@@ -1,8 +1,11 @@
+import socket
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 import pytest
+import urllib3
 from helpers import BINANCE_LIKE, START, candles_from, random_walk
 
 from agent_trader.data import quality, sources
@@ -207,3 +210,17 @@ def test_unreachable_source(monkeypatch):
     monkeypatch.setattr(sources.HTTP.connection_pool_kw["retries"], "backoff_factor", 0)
     with pytest.raises(DataError, match="injoignable"):
         sources.fetch_json("http://127.0.0.1:1/x", {})
+
+
+def test_live_prices_give_up_quickly():
+    slowest = (sources.LIVE["retries"].total + 1) * 10 + 1
+    assert sources.LIVE["timeout"].connect_timeout + sources.LIVE["timeout"].read_timeout <= 10
+    assert slowest <= 21
+    with socket.create_server(("127.0.0.1", 0)) as silent:  # accepte, ne répond jamais
+        address = f"http://127.0.0.1:{silent.getsockname()[1]}/x"
+        quick = {"timeout": urllib3.Timeout(0.1), "retries": sources.LIVE["retries"]}
+        started = time.monotonic()
+        with pytest.MonkeyPatch.context() as patch, pytest.raises(DataError):
+            patch.setattr(sources, "LIVE", quick)
+            sources.fetch_live(address, {})
+        assert time.monotonic() - started < 5

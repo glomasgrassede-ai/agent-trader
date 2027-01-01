@@ -21,6 +21,7 @@ from .data.store import CandleStore
 from .engine import Backtest, Costs, run_backtest
 from .errors import DataError, RefusedError, UsageError
 from .journal import Journal
+from .learning import REASONING
 from .metrics import VERDICTS, compare, summarize
 from .model import DAY_MS, Candles, Instrument
 from .robustness import (
@@ -395,7 +396,12 @@ class Lab:
         return self.paper_status(owner)
 
     def decide_paper(
-        self, exposure: float | None, probability_up: float, reason: str, owner: str = "agent"
+        self,
+        exposure: float | None,
+        probability_up: float,
+        reason: str,
+        owner: str = "agent",
+        review: dict | None = None,
     ) -> dict:
         """Enregistre une décision définitive, exécutée à la prochaine ouverture."""
         if exposure is not None and not 0 <= exposure <= 1:
@@ -413,6 +419,12 @@ class Lab:
                 "compte, puis décidez."
             )
         content = {"exposure": exposure, "probability_up": probability_up, "reason": reason}
+        if owner == "agent":
+            decisions = self.journal.paper_decisions(account["account_id"])
+            due = paper.to_review(decisions, candles)
+            self._check_review(review, due)
+            if review:
+                content["review"] = {**review, "of": due}
         self.journal.add_paper_decision(account["account_id"], execute_at, now, content)
         return {"execute_at": execute_at, "recorded_at": now, **content}
 
@@ -437,6 +449,21 @@ class Lab:
             **paper.replay(account, decisions, candles),
             "hypotheses": self._hypothesis_calibration(),
         }
+
+    def _check_review(self, review: dict | None, due: int | None) -> None:
+        """Une prévision échue se juge avant de décider à nouveau (ADR 0014)."""
+        if due is None:
+            if review:
+                raise UsageError("Aucune prévision à relire : laissez le bilan vide.")
+            return
+        if review is None:
+            raise UsageError(
+                "La prévision indiquée par to_review est échue : ajoutez past_reasoning et "
+                "past_review à la décision."
+            )
+        if review["reasoning"] not in REASONING:
+            raise UsageError(f"past_reasoning doit être l'un de : {', '.join(REASONING)}")
+        _check_text("past_review", review["text"])
 
     def _active_account(self, owner: str) -> dict:
         accounts = self.journal.paper_accounts(owner)

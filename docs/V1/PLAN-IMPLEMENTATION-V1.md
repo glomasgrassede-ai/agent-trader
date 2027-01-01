@@ -1,6 +1,6 @@
 # Plan d'implémentation V1
 
-> Document maître. Il transforme [`V1-LABO.md`](V1-LABO.md) en **9 phases livrables**. Les
+> Document maître. Il transforme [`V1-LABO.md`](V1-LABO.md) en **10 phases livrables**. Les
 > phases 01 à 04 forment l'étape 1, validée par l'utilisateur le 2026-12-26.
 
 ## 1. Constats et conséquences
@@ -28,10 +28,12 @@ Détail et sources dans l'[audit](01-audit-et-decisions/audit.md).
 | 07 | [Analyste et rapport](07-analyste-et-rapport/README.md) | Rapport d'aide à la décision | 06 |
 | 08 | [Paper trading](08-paper-trading/README.md) | Décisions en direct, argent fictif | 05, 06 |
 | 09 | [Bilan et passage au réel](09-bilan-et-passage-au-reel/README.md) | Conclure, puis décider | 07, 08 |
+| 10 | [Apprentissage](10-apprentissage/README.md) | Retenir ce qui aide, vérifié par le moteur ; ajoutée le 2026-12-27 | 08 |
 
 ```
 01 ─▶ 02 ─▶ 03 ─▶ 04 ─▶ 05 ─▶ 06 ─┬─▶ 07 ─┐
                                   └─▶ 08 ─┴─▶ 09
+                                       └─▶ 10
 ```
 
 - **Jalon A** (fin 04) : une stratégie est testée sur des données réelles, coûts compris, et

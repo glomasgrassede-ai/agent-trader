@@ -33,6 +33,13 @@ def advance(lab, days, sync=True):
         lab.sync("BTCUSDT", "1d")
 
 
+def decide(lab, target, probability=0.5):
+    """Comme l'agent : relit la prévision échue quand il y en a une."""
+    due = lab.paper_status()["to_review"]
+    review = {"reasoning": "cannot_tell", "text": REASON} if due else None
+    return lab.decide_paper(target, probability, REASON, review=review)
+
+
 def test_a_decision_never_uses_a_price_already_known(lab):
     account = lab.start_paper("BTCUSDT", 1000)
     today = int(MARKET.open_time[699])
@@ -50,7 +57,7 @@ def test_the_account_equals_an_ordinary_backtest(lab):
     lab.start_paper("BTCUSDT", 1000)
     targets = [1, None, 0.5, 0, None, 1]
     for target in targets:
-        lab.decide_paper(target, 0.5, REASON)
+        decide(lab, target)
         advance(lab, 2)
     status = lab.paper_status()
     assert status["days"] == 12 - 1
@@ -72,7 +79,7 @@ def test_past_state_never_changes(lab):
     lab.decide_paper(1, 0.5, REASON)
     advance(lab, 10)
     before = lab.paper_status()
-    lab.decide_paper(0, 0.2, REASON)
+    decide(lab, 0, 0.2)
     advance(lab, 10)
     after = lab.paper_status()
     assert after["orders"][: len(before["orders"])] == before["orders"]
@@ -88,7 +95,7 @@ def test_resumes_after_days_offline(lab):
     again = Lab(lab.home, lab.fetch)
     again.sync("BTCUSDT", "1d")
     assert again.paper_status()["days"] == 8
-    again.decide_paper(0, 0.5, REASON)
+    decide(again, 0)
     assert len(again.paper_status()["decisions"]) == 2
 
 
@@ -202,6 +209,31 @@ def test_the_vault_stops_after_one_year(lab):
     advance(lab, 40)
     vault = lab.journal.vault()["start"]
     assert lab.open_vault(Request("BTCUSDT", "cash", {}))["end"] == vault + 365 * DAY_MS
+
+
+def test_a_due_forecast_must_be_reviewed_once(lab):
+    lab.start_paper("BTCUSDT", 1000)
+    review = {"reasoning": "good", "text": REASON}
+    with pytest.raises(UsageError, match="Aucune prévision"):
+        lab.decide_paper(1, 0.5, REASON, review=review)
+    first = lab.decide_paper(1, 0.5, REASON)
+    advance(lab, 7)
+    assert lab.paper_status()["to_review"] is None
+    advance(lab, 1)
+    assert lab.paper_status()["to_review"] == first["execute_at"]
+    for bad in (None, {**review, "reasoning": "lucky"}, {**review, "text": ""}):
+        with pytest.raises(UsageError):
+            lab.decide_paper(None, 0.5, REASON, review=bad)
+    saved = lab.decide_paper(None, 0.5, REASON, review=review)
+    assert saved["review"] == {**review, "of": first["execute_at"]}
+    assert lab.paper_status()["to_review"] is None
+
+
+def test_the_user_is_never_forced_to_review(lab):
+    lab.start_paper("BTCUSDT", 1000, "user")
+    lab.decide_paper(1, 0.5, REASON, "user")
+    advance(lab, 9)
+    lab.decide_paper(0, 0.5, REASON, "user")
 
 
 def test_paper_in_the_terminal(lab, monkeypatch, capsys):
