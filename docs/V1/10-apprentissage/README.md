@@ -2,7 +2,7 @@
 
 > **Objectif** : que l'agent retienne ce qui l'aide vraiment, et seulement cela.
 
-**Références** : ADR 0014, ADR 0015. **Dépend de** : 08. Ajoutée le 2026-12-27 à la demande de l'utilisateur.
+**Références** : ADR 0014, ADR 0015, ADR 0016. **Dépend de** : 08. Ajoutée le 2026-12-27 à la demande de l'utilisateur.
 
 ## Périmètre
 
@@ -46,14 +46,17 @@
   (rester en liquidités, probabilité 0,5), coût nul. Le journal réel n'a pas été touché.
 - Le serveur du deuxième agent n'expose que les six outils de décision ; OpenCode lui interdit le
   shell, les fichiers et tout autre outil.
+- Après la révocation du jeton Claude Code, le premier agent (`agent`, sans carnet) est lui aussi
+  passé à OpenCode avec le même Qwen4 (ADR 0016). Le minuteur du premier agent est arrêté puis
+  réinstallé avec OpenCode ; celui du deuxième agent n'est pas touché.
 
 ## Écarts
 
-- **Modèles différents** : `agent` est lancé par Claude Code, `learner` par OpenCode avec Qwen4
-  (choix de l'utilisateur). La comparaison avec/sans carnet est donc confondue avec le modèle.
+- **Même modèle désormais** : `agent` et `learner` passent tous deux par OpenCode avec Qwen4
+  (ADR 0016), après l'échec de Claude Code (jeton OAuth révoqué). La comparaison avec/sans carnet
+  n'est plus confondue par le modèle.
 - **Carnet vide au départ** : douze défis sont nécessaires pour confirmer une leçon ; les deux agents
   reçoivent les mêmes informations jusque-là.
-
 - Il faut 12 défis pour juger une leçon, pas « quelques défis » comme annoncé à l'utilisateur.
 - Pendant l'essai réel, Binance n'a pas répondu durant plusieurs minutes et l'agent est resté
   aveugle. Les prix en direct abandonnent maintenant en quelques secondes.

@@ -23,7 +23,8 @@ Décisions : [ADR 0001](../adr/0001-moteur-calcule-agent-raisonne.md) (moteur),
 [ADR 0012](../adr/0012-interface-locale.md) (interface),
 [ADR 0013](../adr/0013-defis-en-direct.md) (défis) et
 [ADR 0014](../adr/0014-carnet-de-lecons.md) (leçons) et
-[ADR 0015](../adr/0015-agent-avec-carnet.md) (deuxième agent).
+[ADR 0015](../adr/0015-agent-avec-carnet.md) (deuxième agent) et
+[ADR 0016](../adr/0016-les-deux-agents-par-opencode.md) (OpenCode pour les deux agents).
 
 ## Par où commencer
 

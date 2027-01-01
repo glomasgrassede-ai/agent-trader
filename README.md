@@ -27,7 +27,8 @@ Ceci n'est pas un conseil en investissement. Un bon résultat passé ne garantit
 - **Paper trading** : l'agent décide en direct, avant de connaître la suite, et ses prévisions sont
   jugées 7 jours plus tard.
 - **Deuxième agent avec carnet** : sur son propre compte fictif, il reçoit les leçons confirmées par
-  le moteur (ADR 0015). Le premier agent reste le point de comparaison sans carnet.
+  le moteur (ADR 0015). Le premier agent reste le point de comparaison sans carnet. Les deux
+  décisions hebdomadaires passent par OpenCode avec Qwen4 sur NVIDIA (ADR 0016).
 - **Coffre** : les 365 derniers jours connus au départ sont cachés et ne servent qu'une fois.
 - **Reproductible** : mêmes entrées, mêmes chiffres, même identifiant de run.
 
@@ -103,7 +104,7 @@ Ce que l'agent lit est envoyé à son propre fournisseur d'IA.
 
 ```bash
 uv run trader paper start BTCUSDT   # compte fictif, une seule fois
-scripts/paper-decision.sh           # une décision maintenant, 0,50 $ d'IA au plus
+scripts/paper-decision.sh           # une décision maintenant, OpenCode + Qwen4 sur NVIDIA
 scripts/install-paper-timer.sh      # une décision chaque lundi à 18 h (Linux, systemd)
 ```
 
@@ -115,9 +116,9 @@ scripts/paper-learner-decision.sh   # OpenCode + Qwen4 sur NVIDIA (coût nul)
 scripts/install-learner-timer.sh    # une décision chaque lundi à 18 h 15 (Linux, systemd)
 ```
 
-Les deux agents n'utilisent pas le même modèle (Claude Code pour `agent`, OpenCode avec
-`nvidia/qwen/qwen4-35b-a3b` pour `learner`) : un écart entre les comptes peut venir du modèle, pas
-seulement du carnet. Le carnet reste vide tant qu'aucune leçon n'est confirmée (douze défis).
+Les deux agents utilisent le même modèle NVIDIA `nvidia/qwen/qwen4-35b-a3b` via OpenCode
+(ADR 0016) : un écart entre les comptes vient donc plus probablement du carnet. Le carnet reste
+vide tant qu'aucune leçon n'est confirmée (douze défis).
 
 ## Lire un résultat
 
