@@ -2,12 +2,12 @@
 
 > **Objectif** : que l'agent retienne ce qui l'aide vraiment, et seulement cela.
 
-**Références** : ADR 0014. **Dépend de** : 08. Ajoutée le 2026-12-27 à la demande de l'utilisateur.
+**Références** : ADR 0014, ADR 0015. **Dépend de** : 08. Ajoutée le 2026-12-27 à la demande de l'utilisateur.
 
 ## Périmètre
 
 **Inclus** : bilan des défis et des prévisions échues, carnet de leçons, vérification par le moteur,
-écran « Leçons ».
+écran « Leçons », deuxième agent sur son propre compte fictif.
 **Exclu** : modifier les frais, le coffre ou les règles ; entraîner un modèle.
 
 ## Livrables
@@ -16,7 +16,8 @@
 - [x] Outil `review` du serveur des défis.
 - [x] Bilan de la prévision échue dans `paper_decide`.
 - [x] Écran « Leçons » et commandes `trader lessons list`, `trader lessons refuse`.
-- [ ] Deuxième agent, avec carnet, sur son propre compte fictif : attend l'accord de l'utilisateur.
+- [x] Deuxième agent `learner`, avec carnet, sur son propre compte fictif (`trader mcp --owner learner`, ADR 0015).
+- [x] `scripts/paper-learner-decision.sh` et `scripts/install-learner-timer.sh`.
 
 ## Critères d'acceptation
 
@@ -36,7 +37,22 @@
   lieu de trader. »
 - Écran « Leçons » vérifié dans Chrome, clair, sombre et mobile, avec refus d'une leçon.
 
+## Vérifications du 2027-01-01
+
+- Comptes `agent` et `learner` séparés : une décision sur l'un ne touche pas l'autre. Seul `learner`
+  reçoit les leçons confirmées dans `paper_status` ; une leçon à vérifier ou refusée n'est pas
+  donnée.
+- Essai réel par OpenCode + Qwen4 sur NVIDIA, sur une copie du journal : une décision enregistrée
+  (rester en liquidités, probabilité 0,5), coût nul. Le journal réel n'a pas été touché.
+- Le serveur du deuxième agent n'expose que les six outils de décision ; OpenCode lui interdit le
+  shell, les fichiers et tout autre outil.
+
 ## Écarts
+
+- **Modèles différents** : `agent` est lancé par Claude Code, `learner` par OpenCode avec Qwen4
+  (choix de l'utilisateur). La comparaison avec/sans carnet est donc confondue avec le modèle.
+- **Carnet vide au départ** : douze défis sont nécessaires pour confirmer une leçon ; les deux agents
+  reçoivent les mêmes informations jusque-là.
 
 - Il faut 12 défis pour juger une leçon, pas « quelques défis » comme annoncé à l'utilisateur.
 - Pendant l'essai réel, Binance n'a pas répondu durant plusieurs minutes et l'agent est resté

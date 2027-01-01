@@ -60,6 +60,11 @@ def chance(given: Sequence[float], withheld: Sequence[float], better: int) -> fl
     return float(np.mean(sums >= sums[0] - 1e-12))
 
 
+def confirmed(journal: Journal) -> list[str]:
+    """Leçons confirmées, prêtes à être données à l'agent qui a un carnet."""
+    return [lesson["text"] for lesson in notebook(journal) if lesson["status"] == "confirmed"]
+
+
 def notebook(journal: Journal) -> list[dict]:
     """Toutes les leçons, de la plus ancienne à la plus récente, avec leur état recalculé."""
     lessons = journal.lessons()

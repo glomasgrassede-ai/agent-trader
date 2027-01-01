@@ -41,7 +41,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 24px; display: grid; gap: 20p
 .hero { font-size: 3rem; line-height: 1.1; font-weight: 600; }
 .who { display: flex; align-items: center; gap: 8px; }
 .who::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--key); }
-.agent { --key: var(--agent); } .user { --key: var(--user); }
+.agent { --key: var(--agent); } .learner { --key: var(--agent); } .user { --key: var(--user); }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 0; }
 .facts dt { color: var(--muted); font-size: .85rem; } .facts dd { margin: 0; font-weight: 600; }
 .up { color: var(--good); } .down { color: var(--bad); }

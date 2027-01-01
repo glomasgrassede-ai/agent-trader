@@ -84,6 +84,7 @@ class WebUI:
         journal = self.lab.journal
         return {
             "agent": self._account("agent"),
+            "learner": self._account("learner"),
             "user": self._account(OWNER),
             "market": self._market(),
             "trials": journal.trial_count(),

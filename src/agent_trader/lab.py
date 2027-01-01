@@ -404,6 +404,8 @@ class Lab:
         review: dict | None = None,
     ) -> dict:
         """Enregistre une décision définitive, exécutée à la prochaine ouverture."""
+        if owner not in paper.OWNERS:
+            raise UsageError(f"owner doit être l'un de : {', '.join(paper.OWNERS)}")
         if exposure is not None and not 0 <= exposure <= 1:
             raise UsageError("exposure doit être entre 0 et 1, ou absent pour ne rien changer")
         if not 0 <= probability_up <= 1:
@@ -419,7 +421,7 @@ class Lab:
                 "compte, puis décidez."
             )
         content = {"exposure": exposure, "probability_up": probability_up, "reason": reason}
-        if owner == "agent":
+        if owner in paper.AGENTS:
             decisions = self.journal.paper_decisions(account["account_id"])
             due = paper.to_review(decisions, candles)
             self._check_review(review, due)

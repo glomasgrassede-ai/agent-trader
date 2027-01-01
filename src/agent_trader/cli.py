@@ -12,6 +12,7 @@ from .engine import Costs
 from .errors import LabError, RefusedError, UsageError
 from .lab import Lab, Request
 from .model import INTERVAL_MS
+from .paper import AGENTS, OWNERS
 from .report import DECISIONS, LEVELS, MISSING, TRENDS
 from .report import render as render_report
 from .strategies import STRATEGIES
@@ -25,10 +26,12 @@ VERDICTS = {
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    if argv == ["mcp"]:
+    if argv[:1] == ["mcp"]:
         from .mcp_server import serve
 
-        serve(Lab())
+        parser = argparse.ArgumentParser(prog="trader mcp")
+        parser.add_argument("--owner", choices=AGENTS, default="agent")
+        serve(Lab(), parser.parse_args(argv[1:]).owner)
         return 0
     as_json = "--json" in argv or not sys.stdout.isatty()
     args = _parser().parse_args([item for item in argv if item != "--json"])
@@ -113,11 +116,14 @@ def _parser() -> argparse.ArgumentParser:
     command = paper_commands.add_parser("start", help="ouvre un compte, dès la prochaine ouverture")
     command.add_argument("symbol", type=str.upper)
     command.add_argument("--capital", type=float, default=10.0)
+    command.add_argument("--owner", choices=OWNERS, default="agent")
     command.set_defaults(run=_paper_start)
-    paper_commands.add_parser("status", help="compte, références et prévisions").set_defaults(
-        run=_paper_status
-    )
-    paper_commands.add_parser("stop", help="arrête le compte actif").set_defaults(run=_paper_stop)
+    command = paper_commands.add_parser("status", help="compte, références et prévisions")
+    command.add_argument("--owner", choices=OWNERS, default="agent")
+    command.set_defaults(run=_paper_status)
+    command = paper_commands.add_parser("stop", help="arrête le compte actif")
+    command.add_argument("--owner", choices=OWNERS, default="agent")
+    command.set_defaults(run=_paper_stop)
 
     command = commands.add_parser("ui", help="interface dans le navigateur")
     command.add_argument("--port", type=int, default=8765)
@@ -484,21 +490,21 @@ def _ui(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
 
 
 def _paper_start(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
-    account = lab.start_paper(args.symbol, args.capital)
+    account = lab.start_paper(args.symbol, args.capital, args.owner)
     return account, (
-        f"Compte fictif n° {account['account_id']} : {account['capital']:g} $ sur "
-        f"{account['symbol']}, à partir du {_day(account['start'])} à minuit UTC.\n"
+        f"Compte fictif n° {account['account_id']} ({account['owner']}) : {account['capital']:g} $ "
+        f"sur {account['symbol']}, à partir du {_day(account['start'])} à minuit UTC.\n"
         "Aucun argent réel. L'agent décide avec l'outil paper_decide."
     )
 
 
 def _paper_status(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
-    payload = lab.paper_status()
+    payload = lab.paper_status(args.owner)
     return payload, _paper(payload)
 
 
 def _paper_stop(lab: Lab, args: argparse.Namespace) -> tuple[object, str]:
-    payload = lab.stop_paper()
+    payload = lab.stop_paper(args.owner)
     return payload, _paper(payload)
 
 

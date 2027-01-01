@@ -163,6 +163,29 @@ def test_paper_account(call, lab):
     assert not {name for name in names if "start" in name or "stop" in name}
 
 
+def test_the_learner_server_uses_its_account_and_notebook(lab, monkeypatch):
+    lab.start_paper("BTCUSDT", 10)
+    lab.start_paper("BTCUSDT", 10, "learner")
+    monkeypatch.setattr("agent_trader.mcp_server.confirmed", lambda journal: ["Une leçon."])
+
+    async def session(owner):
+        async with Client(build(lab, owner), raise_exceptions=True) as client:
+            status = await client.call_tool("paper_status", {})
+            saved = await client.call_tool(
+                "paper_decide",
+                {"exposure": None, "probability_up": 0.5, "reason": TEXT},
+            )
+            return status.structured_content, saved.structured_content
+
+    learner_status, _ = asyncio.run(session("learner"))
+    assert learner_status["lessons"] == ["Une leçon."]
+    assert learner_status["account_id"] == 2
+    assert len(lab.paper_status("learner")["decisions"]) == 1
+    assert lab.paper_status()["decisions"] == []
+    with pytest.raises(ValueError):
+        build(lab, "user")
+
+
 def test_every_call_is_logged(call, lab):
     call("lab_status")
     call("read_journal", run_id="absent")

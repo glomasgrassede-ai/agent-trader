@@ -9,6 +9,11 @@ Dans un terminal, depuis le dossier du projet : `uv run trader ui`. La page s'ou
 Pour jouer contre l'agent, ouvrez votre compte fictif dans la colonne « Vous ». Une décision est
 définitive et s'exécute à minuit UTC. Attendre est souvent un bon choix.
 
+Il peut y avoir une troisième colonne, « L'agent avec carnet » : un deuxième agent, sur son propre
+compte fictif, qui reçoit les leçons confirmées par le moteur. Le premier agent reste la comparaison
+sans carnet. Les deux agents n'utilisent pas le même modèle d'IA ; un écart peut donc venir du
+modèle autant que du carnet.
+
 ## Lancer un défi
 
 Dans l'interface, écran « Défi » : choisissez une somme fictive, un objectif, une durée et un modèle.
@@ -52,7 +57,8 @@ Aucun rapport ne propose d'acheter pour de vrai.
 
 ## Suivre le compte fictif
 
-`trader data sync BTCUSDT`, puis `trader paper status`. Regardez dans cet ordre :
+`trader data sync BTCUSDT`, puis `trader paper status` (ajoutez `--owner learner` pour le deuxième
+agent). Regardez dans cet ordre :
 
 1. **Capital** de l'agent, à côté d'« acheter et garder ».
 2. **Témoins au hasard.** Autour de 50 sur 100, l'agent ne fait pas mieux que la chance.

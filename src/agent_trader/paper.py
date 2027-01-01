@@ -13,7 +13,8 @@ from .metrics import compare, summarize
 from .model import DAY_MS, Candles, Instrument, MarketView
 from .strategies import BuyAndHold, resolve
 
-OWNERS = ("agent", "user")
+AGENTS = ("agent", "learner")  # comptes tenus par un agent ; `learner` reçoit le carnet
+OWNERS = (*AGENTS, "user")
 INTERVAL = "1d"
 FORECAST_DAYS = 7
 WITNESSES = 100

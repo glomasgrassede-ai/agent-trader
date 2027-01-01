@@ -114,6 +114,16 @@ def test_each_new_lesson_faces_a_harder_threshold(journal):
     assert levels == pytest.approx([0.05, 0.025, 0.05 / 3])
 
 
+def test_only_confirmed_lessons_are_given_to_the_learner(journal):
+    number = add_lesson(journal)
+    assert learning.confirmed(journal) == []
+    for count in range(2 * ARM):
+        play_one(journal, lambda given, high=0.5 + count / 100: 0.1 if number in given else high)
+    assert learning.confirmed(journal) == [LESSON]
+    journal.refuse_lesson(number)
+    assert learning.confirmed(journal) == []
+
+
 def test_a_stopped_sprint_proves_nothing(journal):
     add_lesson(journal)
     play_one(journal, lambda given: 0.1, stopped=True)
