@@ -3,6 +3,18 @@
 Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le
 versionnage sémantique.
 
+## [0.10.0] — 2027-01-01
+
+### Ajouté
+
+- **Deuxième agent, avec carnet** : compte fictif `learner` sur le même serveur MCP (ADR 0015).
+  Seules les leçons confirmées par le moteur lui sont données ; le compte `agent` reste le
+  comparaison sans carnet.
+- `trader mcp --owner learner` et `--owner` sur `trader paper start`, `status` et `stop`.
+- `scripts/paper-learner-decision.sh` : décision hebdomadaire par OpenCode et Qwen4 sur NVIDIA,
+  outils limités aux six outils utiles.
+- Troisième carte « L'agent avec carnet » dans l'interface, et ses bilans dans « Leçons ».
+
 ## [0.9.0] — 2026-12-27
 
 ### Ajouté

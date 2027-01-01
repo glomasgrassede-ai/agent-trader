@@ -80,7 +80,10 @@ async function act(button, path, body, done) {
 /* ---------- compte fictif ---------- */
 
 function paperView() {
-  return [h("div", { class: "columns" }, account("agent", "L'agent"), account("user", "Vous"))];
+  const cards = [account("agent", "L'agent")];
+  if (state.learner) cards.push(account("learner", "L'agent avec carnet"));
+  cards.push(account("user", "Vous"));
+  return [h("div", { class: "columns" }, cards)];
 }
 
 function account(owner, title) {
@@ -104,6 +107,7 @@ function account(owner, title) {
 function results(owner, title, data) {
   const { agent, buy_hold: hold, random } = data;
   const start = [data.start, ...Array(5).fill(data.capital)];
+  const color = owner === "user" ? "user" : "agent";
   return [
     h("dl", { class: "facts" },
       fact("Résultat", change(agent.total_return), agent.total_return),
@@ -117,7 +121,7 @@ function results(owner, title, data) {
     lineChart({
       title: `Valeur du compte, ${title}`,
       rows: [start, ...data.curve],
-      series: [{ column: 1, name: title, color: owner }, { column: 2, name: "Acheter et garder", color: "hold" }, { column: 4, name: "Hasard (milieu)", color: "random" }],
+      series: [{ column: 1, name: title, color }, { column: 2, name: "Acheter et garder", color: "hold" }, { column: 4, name: "Hasard (milieu)", color: "random" }],
       band: { low: 3, high: 5, name: "Hasard, 8 cas sur 10" },
       format: money,
       day,
@@ -406,7 +410,7 @@ function lessonsView() {
   const lessons = [...sprints.lessons].reverse();
   const reviews = [
     ...sprints.items.flatMap((item) => item.events.filter((event) => event.kind === "review").map((event) => ({ time: event.time * 1000, title: `Défi n° ${item.sprint_id}, ${item.model}`, text: event.text, reasoning: event.reasoning, lesson: event.lesson_id }))),
-    ...(state.agent?.decisions ?? []).filter((item) => item.review).map((item) => ({ time: item.recorded_at, title: `Décision du ${day(item.review.of)}`, text: item.review.text, reasoning: item.review.reasoning })),
+    ...[state.agent, state.learner].flatMap((account) => account?.decisions ?? []).filter((item) => item.review).map((item) => ({ time: item.recorded_at, title: `Décision du ${day(item.review.of)}`, text: item.review.text, reasoning: item.review.reasoning })),
   ].sort((a, b) => b.time - a.time);
   return [
     h("section", { class: "card" }, h("h2", {}, "Ce qu'il a appris"),

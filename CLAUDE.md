@@ -48,7 +48,8 @@
 - Un défi (ADR 0013) n'est jamais une preuve : ni compteur d'essais, ni rapport. Un seul à la fois,
   avec un budget d'IA confirmé par l'utilisateur. Son serveur n'a que 5 outils.
 - Une leçon n'est jugée qu'une fois, par `learning.py`, sur des défis postérieurs tirés au sort
-  (ADR 0014). Le carnet n'est pas donné au compte fictif de l'agent.
+  (ADR 0014). Seul le compte `learner` reçoit les leçons confirmées ; le compte `agent` reste sans
+  carnet (ADR 0015). Chaque agent reste sur son compte et ne voit pas l'autre.
 - Tout texte passe par `h()` ou `textContent`, jamais `innerHTML`.
 
 ## Documentation

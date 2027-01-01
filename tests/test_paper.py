@@ -229,6 +229,26 @@ def test_a_due_forecast_must_be_reviewed_once(lab):
     assert lab.paper_status()["to_review"] is None
 
 
+def test_the_learner_has_its_own_account_and_reviews(lab):
+    first = lab.start_paper("BTCUSDT", 1000)
+    second = lab.start_paper("BTCUSDT", 1000, "learner")
+    assert (first["owner"], second["owner"]) == ("agent", "learner")
+    lab.decide_paper(1, 0.5, REASON)
+    saved = lab.decide_paper(None, 0.5, REASON, "learner")
+    assert lab.paper_status()["decisions"][0]["exposure"] == 1
+    assert lab.paper_status("learner")["decisions"][0]["exposure"] is None
+    advance(lab, 8)
+    assert lab.paper_status("learner")["to_review"] == saved["execute_at"]
+    assert lab.paper_status()["to_review"] == saved["execute_at"]
+    review = {"reasoning": "good", "text": REASON}
+    with pytest.raises(UsageError, match="to_review"):
+        lab.decide_paper(None, 0.5, REASON, "learner")
+    learner = lab.decide_paper(None, 0.5, REASON, "learner", review=review)
+    assert learner["review"] == {**review, "of": saved["execute_at"]}
+    with pytest.raises(UsageError):
+        lab.decide_paper(None, 0.5, REASON, "inconnu")
+
+
 def test_the_user_is_never_forced_to_review(lab):
     lab.start_paper("BTCUSDT", 1000, "user")
     lab.decide_paper(1, 0.5, REASON, "user")

@@ -4,7 +4,7 @@ Laboratoire local où un agent IA peut analyser un marché, tester des stratégi
 apprendre de ses résultats, **avec de l'argent fictif**. Le moteur calcule, l'agent
 raisonne : aucun chiffre ne vient d'un modèle de langage.
 
-> **Statut** : version `0.9.0`. Tous les outils de la V1 sont construits. Restent 8 semaines
+> **Statut** : version `0.10.0`. Tous les outils de la V1 sont construits. Restent 8 semaines
 > de paper trading, puis le bilan. Suivi :
 > [`docs/V1/README.md`](docs/V1/README.md).
 
@@ -26,6 +26,8 @@ Ceci n'est pas un conseil en investissement. Un bon résultat passé ne garantit
   taper un chiffre : le moteur les écrit.
 - **Paper trading** : l'agent décide en direct, avant de connaître la suite, et ses prévisions sont
   jugées 7 jours plus tard.
+- **Deuxième agent avec carnet** : sur son propre compte fictif, il reçoit les leçons confirmées par
+  le moteur (ADR 0015). Le premier agent reste le point de comparaison sans carnet.
 - **Coffre** : les 365 derniers jours connus au départ sont cachés et ne servent qu'une fois.
 - **Reproductible** : mêmes entrées, mêmes chiffres, même identifiant de run.
 
@@ -52,8 +54,8 @@ uv run trader backtest BTCUSDT --strategy sma_cross --set fast=20 --set slow=100
 | `trader robustness <id>` | Critique un run |
 | `trader analyze BTCUSDT` | Tendance, volatilité, baisse en cours ; aperçu grossier d'aujourd'hui |
 | `trader report list`, `trader report show 1` | Rapports de l'analyste |
-| `trader paper start BTCUSDT --capital 10` | Ouvre un compte fictif en direct |
-| `trader paper status`, `trader paper stop` | Suit ou arrête ce compte |
+| `trader paper start BTCUSDT --capital 10` | Ouvre un compte fictif en direct (`--owner learner` pour le deuxième agent) |
+| `trader paper status`, `trader paper stop` | Suit ou arrête ce compte (`--owner learner` pour le deuxième agent) |
 | `trader blind create`, `trader blind reveal BLIND01` | Crée un marché anonyme, puis le dévoile |
 | `trader runs list`, `trader runs show <id>` | Journal des essais |
 | `trader vault status` | État du coffre |
@@ -73,8 +75,9 @@ uv run trader ui
 
 La page s'ouvre sur `http://127.0.0.1:8765`, visible seulement depuis cet ordinateur :
 
-- **Compte fictif** : l'agent et vous, face à « acheter et garder » et au hasard. Vous y prenez vos
-  propres décisions, avec les mêmes règles que l'agent.
+- **Compte fictif** : l'agent, l'agent avec carnet (quand son compte existe) et vous, face à
+  « acheter et garder » et au hasard. Vous y prenez vos propres décisions, avec les mêmes règles que
+  l'agent.
 - **Défi** : une somme fictive, un objectif, une durée courte, et un modèle qui trade en direct sur les
   vrais prix. Chaque défi consomme votre compte Claude, dans la limite du budget choisi.
 - **Leçons** : ce que l'agent a retenu de ses défis, avec la preuve du moteur. Vous pouvez en refuser.
@@ -103,6 +106,18 @@ uv run trader paper start BTCUSDT   # compte fictif, une seule fois
 scripts/paper-decision.sh           # une décision maintenant, 0,50 $ d'IA au plus
 scripts/install-paper-timer.sh      # une décision chaque lundi à 18 h (Linux, systemd)
 ```
+
+Le deuxième agent (`learner`, avec carnet) a son propre compte et son propre minuteur :
+
+```bash
+uv run trader paper start BTCUSDT --capital 10 --owner learner
+scripts/paper-learner-decision.sh   # OpenCode + Qwen4 sur NVIDIA (coût nul)
+scripts/install-learner-timer.sh    # une décision chaque lundi à 18 h 15 (Linux, systemd)
+```
+
+Les deux agents n'utilisent pas le même modèle (Claude Code pour `agent`, OpenCode avec
+`nvidia/qwen/qwen4-35b-a3b` pour `learner`) : un écart entre les comptes peut venir du modèle, pas
+seulement du carnet. Le carnet reste vide tant qu'aucune leçon n'est confirmée (douze défis).
 
 ## Lire un résultat
 

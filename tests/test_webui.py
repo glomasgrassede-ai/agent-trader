@@ -115,6 +115,13 @@ def test_state_follows_the_journal(ask, lab):
     assert len(ask("GET", "/api/state")[1]["hypotheses"]) == 1
 
 
+def test_the_learner_account_is_shown(ask, lab):
+    assert ask("GET", "/api/state")[1]["learner"] is None
+    lab.start_paper("BTCUSDT", 10, "learner")
+    learner = ask("GET", "/api/state")[1]["learner"]
+    assert learner["account_id"] == lab.paper_status("learner")["account_id"]
+
+
 def test_sprints_from_the_page(ask, lab, monkeypatch):
     launched = []
     monkeypatch.setattr(webui.sprint, "launch", lambda home, number: launched.append(number))
