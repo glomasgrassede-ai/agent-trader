@@ -153,3 +153,7 @@ uv run python scripts/bench.py
 
 Règles du dépôt : [`CLAUDE.md`](CLAUDE.md). Décisions : [`docs/adr`](docs/adr).
 Changements : [`CHANGELOG.md`](CHANGELOG.md).
+
+## Licence
+
+Logiciel libre sous licence [MIT](LICENSE), copyright 2027 glomasgrassede-ai.
