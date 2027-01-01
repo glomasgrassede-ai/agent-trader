@@ -156,4 +156,5 @@ Changements : [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Licence
 
-Logiciel libre sous licence [MIT](LICENSE), copyright 2027 glomasgrassede-ai.
+Logiciel libre sous licence [MIT](LICENSE), copyright 2027 glomasgrassede-ai et SAYI Gloire
+`SnackeyesD`.

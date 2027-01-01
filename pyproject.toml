@@ -1,11 +1,11 @@
 [project]
 name = "agent-trader"
-version = "0.11.1"
+version = "0.11.2"
 description = "Laboratoire de trading simulé pour agents IA : le moteur calcule, l'agent raisonne."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "glomasgrassede-ai" }]
+authors = [{ name = "glomasgrassede-ai" }, { name = "SAYI Gloire (SnackeyesD)" }]
 requires-python = ">=3.11"
 dependencies = [
     "mcp>=2.4,<3",
