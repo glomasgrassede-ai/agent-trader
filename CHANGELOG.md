@@ -3,6 +3,12 @@
 Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le
 versionnage sémantique.
 
+## [0.11.1] — 2027-01-01
+
+### Ajouté
+
+- Licence MIT (`LICENSE`) et métadonnées de licence du paquet.
+
 ## [0.11.0] — 2027-01-01
 
 ### Modifié
