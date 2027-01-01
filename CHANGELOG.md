@@ -3,6 +3,12 @@
 Le format suit librement [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le
 versionnage sémantique.
 
+## [0.11.2] — 2027-01-01
+
+### Modifié
+
+- Copyright MIT et auteurs du paquet : `glomasgrassede-ai` et SAYI Gloire (`SnackeyesD`).
+
 ## [0.11.1] — 2027-01-01
 
 ### Ajouté
